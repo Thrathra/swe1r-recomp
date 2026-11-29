@@ -91,6 +91,28 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x005284f8, 0x8 bytes
+#pragma push_macro("stdConffile_linenum")
+#undef stdConffile_linenum
+struct __attribute__((packed)) swr_own_stdConffile_linenum {
+    int stdConffile_linenum;
+    unsigned char DAT_005284fc[0x4];
+} SWR_BLOCK(swr_own_stdConffile_linenum) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_stdConffile_linenum) == 0x8, "swr_own_stdConffile_linenum size");
+_Static_assert(offsetof(struct swr_own_stdConffile_linenum, stdConffile_linenum) == 0x0, "stdConffile_linenum");
+#pragma pop_macro("stdConffile_linenum")
+
+// 0x00ec9e84, 0x1c bytes
+#pragma push_macro("stdConffile_g_aLine")
+#undef stdConffile_g_aLine
+struct __attribute__((packed)) swr_own_stdConffile_g_aLine {
+    char*stdConffile_g_aLine;
+    unsigned char DAT_00ec9e88[0x18];
+} SWR_BLOCK(swr_own_stdConffile_g_aLine) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_stdConffile_g_aLine) == 0x1c, "swr_own_stdConffile_g_aLine size");
+_Static_assert(offsetof(struct swr_own_stdConffile_g_aLine, stdConffile_g_aLine) == 0x0, "stdConffile_g_aLine");
+#pragma pop_macro("stdConffile_g_aLine")
+
 // 0x005138b8
 char SWR_DATA(stdConffile_aWriteFilename)[0x80];
 

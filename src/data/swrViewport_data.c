@@ -91,6 +91,85 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x004c7ce0, 0x50 bytes
+#pragma push_macro("swrViewport_defaultScaledRect")
+#undef swrViewport_defaultScaledRect
+struct __attribute__((packed)) swr_own_swrViewport_defaultScaledRect {
+    int swrViewport_defaultScaledRect[4];
+    unsigned int DAT_004c7cf0;
+    unsigned char DAT_004c7cf4[4];
+    unsigned int DAT_004c7cf8;
+    unsigned char DAT_004c7cfc[8];
+    unsigned int DAT_004c7d04;
+    unsigned char DAT_004c7d08[4];
+    unsigned int DAT_004c7d0c;
+    unsigned char DAT_004c7d10[32];
+} SWR_BLOCK(swr_own_swrViewport_defaultScaledRect) __attribute__((aligned(16))) = {
+    .swrViewport_defaultScaledRect = {0x1e00280, 146, 0x1e00280, 876},
+    .DAT_004c7cf0 = 0x00010000,
+    .DAT_004c7cf8 = 0x00000001,
+    .DAT_004c7d04 = 0x00010000,
+    .DAT_004c7d0c = 0x00000001,
+};
+_Static_assert(sizeof(struct swr_own_swrViewport_defaultScaledRect) == 0x50, "swr_own_swrViewport_defaultScaledRect size");
+_Static_assert(offsetof(struct swr_own_swrViewport_defaultScaledRect, swrViewport_defaultScaledRect) == 0x0, "swrViewport_defaultScaledRect");
+#pragma pop_macro("swrViewport_defaultScaledRect")
+
+// 0x0050c058, 0xc bytes
+#pragma push_macro("swrViewport_force320x240")
+#undef swrViewport_force320x240
+struct __attribute__((packed)) swr_own_swrViewport_force320x240 {
+    int swrViewport_force320x240;
+    unsigned char DAT_0050c05c[0x8];
+} SWR_BLOCK(swr_own_swrViewport_force320x240) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrViewport_force320x240) == 0xc, "swr_own_swrViewport_force320x240 size");
+_Static_assert(offsetof(struct swr_own_swrViewport_force320x240, swrViewport_force320x240) == 0x0, "swrViewport_force320x240");
+#pragma pop_macro("swrViewport_force320x240")
+
+// 0x00dfb040, 0x5c0 bytes
+#pragma push_macro("swrViewport_array")
+#undef swrViewport_array
+struct __attribute__((packed)) swr_own_swrViewport_array {
+    swrViewport swrViewport_array[4];
+    unsigned char DAT_00dfb5f0[0x10];
+} SWR_BLOCK(swr_own_swrViewport_array) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrViewport_array) == 0x5c0, "swr_own_swrViewport_array size");
+_Static_assert(offsetof(struct swr_own_swrViewport_array, swrViewport_array) == 0x0, "swrViewport_array");
+#pragma pop_macro("swrViewport_array")
+
+// 0x00e98228, 0x4 bytes
+#pragma push_macro("swrViewport_frameParity")
+#undef swrViewport_frameParity
+struct __attribute__((packed)) swr_own_swrViewport_frameParity {
+    uint8_t swrViewport_frameParity;
+    unsigned char DAT_00e98229[0x3];
+} SWR_BLOCK(swr_own_swrViewport_frameParity) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrViewport_frameParity) == 0x4, "swr_own_swrViewport_frameParity size");
+_Static_assert(offsetof(struct swr_own_swrViewport_frameParity, swrViewport_frameParity) == 0x0, "swrViewport_frameParity");
+#pragma pop_macro("swrViewport_frameParity")
+
+// 0x00e98244, 0x4 bytes
+#pragma push_macro("swrViewport_frameTriple")
+#undef swrViewport_frameTriple
+struct __attribute__((packed)) swr_own_swrViewport_frameTriple {
+    uint8_t swrViewport_frameTriple;
+    unsigned char DAT_00e98245[0x3];
+} SWR_BLOCK(swr_own_swrViewport_frameTriple) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrViewport_frameTriple) == 0x4, "swr_own_swrViewport_frameTriple size");
+_Static_assert(offsetof(struct swr_own_swrViewport_frameTriple, swrViewport_frameTriple) == 0x0, "swrViewport_frameTriple");
+#pragma pop_macro("swrViewport_frameTriple")
+
+// 0x00e9a9b8, 0x8 bytes
+#pragma push_macro("swrViewport_force320x240Timer")
+#undef swrViewport_force320x240Timer
+struct __attribute__((packed)) swr_own_swrViewport_force320x240Timer {
+    int swrViewport_force320x240Timer;
+    unsigned char DAT_00e9a9bc[0x4];
+} SWR_BLOCK(swr_own_swrViewport_force320x240Timer) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrViewport_force320x240Timer) == 0x8, "swr_own_swrViewport_force320x240Timer size");
+_Static_assert(offsetof(struct swr_own_swrViewport_force320x240Timer, swrViewport_force320x240Timer) == 0x0, "swrViewport_force320x240Timer");
+#pragma pop_macro("swrViewport_force320x240Timer")
+
 // 0x004c7cdc
 swrViewport*SWR_DATA(swrViewport_active) = (void*)(swrViewport_array);
 

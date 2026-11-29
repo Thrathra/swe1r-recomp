@@ -81,11 +81,12 @@ def storage_groups(g, sizes):
 CANARY = 32  # poisoned bytes after each storage block; the loader reports any that change
 
 
-DATA_DEF = re.compile(r'SWR_DATA\((\w+)\)')
+DATA_DEF = re.compile(r'SWR_(?:DATA|BLOCK)\((\w+)\)')
 
 
 def read_converted(data_dir):
-    """Globals whose initial value is written in C (src/data/*.c, marked SWR_DATA(name))."""
+    """Globals and blocks whose initial value is written in C (src/data/*.c, marked SWR_DATA(name)
+    or SWR_BLOCK(swr_own_name))."""
     names = set()
     for path in glob.glob(os.path.join(data_dir, '*.c')):
         names.update(DATA_DEF.findall(open(path, encoding='ascii').read()))
@@ -135,7 +136,7 @@ def write_owned(globals_h, sizes_txt, extents_txt, out_h, out_c, guarded=False, 
             table.append((grp['start'], '&' + name, grp['extent'], name, '0', 1))
             typed += 1
             continue
-        if guarded:
+        if guarded and 'swr_own_' + name not in converted:
             for a, sz, n, t in grp['names']:
                 h.append('#undef %s' % n)
                 h.append('#define %s (*(%s)(swr_owned_ptr[%d] + 0x%x))' % (n, t, i, a - grp['start']))
@@ -150,6 +151,14 @@ def write_owned(globals_h, sizes_txt, extents_txt, out_h, out_c, guarded=False, 
             typed += 1
             continue
         block = 'swr_own_' + name
+        if block in converted:
+            # A packed struct defined with its initial value in src/data.
+            h.append('extern struct %s %s; // 0x%08x' % (block, block, grp['start']))
+            for a, sz, n, t in grp['names']:
+                h.append('#undef %s' % n)
+                h.append('#define %s (*(%s)((unsigned char*)&%s + 0x%x))' % (n, t, block, a - grp['start']))
+            table.append((grp['start'], '&' + block, grp['extent'], name, '0', 1))
+            continue
         h.append('extern unsigned char %s[0x%x]; // 0x%08x' % (block, grp['extent'], grp['start']))
         c.append('__attribute__((aligned(16))) unsigned char %s[0x%x];' % (block, grp['extent']))
         c.append('unsigned char %s[%d];' % (canary, CANARY))

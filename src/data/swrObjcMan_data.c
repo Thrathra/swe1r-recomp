@@ -91,6 +91,55 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x004c3ee8, 0x8 bytes
+#pragma push_macro("swrObjcMan_preRaceSweepTimer")
+#undef swrObjcMan_preRaceSweepTimer
+struct __attribute__((packed)) swr_own_swrObjcMan_preRaceSweepTimer {
+    float swrObjcMan_preRaceSweepTimer;
+    unsigned char DAT_004c3eec[0x4];
+} SWR_BLOCK(swr_own_swrObjcMan_preRaceSweepTimer) __attribute__((aligned(16))) = {
+    .swrObjcMan_preRaceSweepTimer = -1.0f,
+};
+_Static_assert(sizeof(struct swr_own_swrObjcMan_preRaceSweepTimer) == 0x8, "swr_own_swrObjcMan_preRaceSweepTimer size");
+_Static_assert(offsetof(struct swr_own_swrObjcMan_preRaceSweepTimer, swrObjcMan_preRaceSweepTimer) == 0x0, "swrObjcMan_preRaceSweepTimer");
+#pragma pop_macro("swrObjcMan_preRaceSweepTimer")
+
+// 0x004c3ef0, 0xc0 bytes
+#pragma push_macro("swrObjcMan_SpectatorCamModes")
+#undef swrObjcMan_SpectatorCamModes
+struct __attribute__((packed)) swr_own_swrObjcMan_SpectatorCamModes {
+    int16_t swrObjcMan_SpectatorCamModes[7];
+    unsigned char DAT_004c3efe[2];
+    unsigned int DAT_004c3f00[42];
+    char DAT_004c3fa8[6];
+    unsigned char DAT_004c3fae[2];
+} SWR_BLOCK(swr_own_swrObjcMan_SpectatorCamModes) __attribute__((aligned(16))) = {
+    .swrObjcMan_SpectatorCamModes = {1, 1, 1, 1, 4, 5, 4},
+    .DAT_004c3f00 = {
+        0x69537325, 0x00206564, 0x6c467325, 0x00207461, 0x524e7325, 0x00207053, 0x6f537325,
+        0x00207466, 0x61467325, 0x00206c6c, 0x614c7325, 0x00206176, 0x694d7325, 0x00207272,
+        0x534e7325, 0x0020776e, 0x77537325, 0x0020706d, 0x75527325, 0x00206666, 0x65577325,
+        0x00202074, 0x6e537325, 0x0020776f, 0x75447325, 0x00207473, 0x6c537325, 0x00207069,
+        0x77537325, 0x00207473, 0x6c537325, 0x0020776f, 0x61467325, 0x00207473, 0x4f5a7325,
+        0x00206666, 0x4f5a7325, 0x0020206e, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+    },
+    .DAT_004c3fa8 = "iniF",
+};
+_Static_assert(sizeof(struct swr_own_swrObjcMan_SpectatorCamModes) == 0xc0, "swr_own_swrObjcMan_SpectatorCamModes size");
+_Static_assert(offsetof(struct swr_own_swrObjcMan_SpectatorCamModes, swrObjcMan_SpectatorCamModes) == 0x0, "swrObjcMan_SpectatorCamModes");
+#pragma pop_macro("swrObjcMan_SpectatorCamModes")
+
+// 0x0050c8a8, 0x8 bytes
+#pragma push_macro("swrObjcMan_guideArrowPhase")
+#undef swrObjcMan_guideArrowPhase
+struct __attribute__((packed)) swr_own_swrObjcMan_guideArrowPhase {
+    float swrObjcMan_guideArrowPhase;
+    unsigned char DAT_0050c8ac[0x4];
+} SWR_BLOCK(swr_own_swrObjcMan_guideArrowPhase) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrObjcMan_guideArrowPhase) == 0x8, "swr_own_swrObjcMan_guideArrowPhase size");
+_Static_assert(offsetof(struct swr_own_swrObjcMan_guideArrowPhase, swrObjcMan_guideArrowPhase) == 0x0, "swrObjcMan_guideArrowPhase");
+#pragma pop_macro("swrObjcMan_guideArrowPhase")
+
 // 0x004c3ed8
 float SWR_DATA(swrObjcMan_heldFov) = 100.0f;
 

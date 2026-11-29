@@ -91,6 +91,61 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x00e25de0, 0x20 bytes
+#pragma push_macro("swrObjTrig_RootNode")
+#undef swrObjTrig_RootNode
+struct __attribute__((packed)) swr_own_swrObjTrig_RootNode {
+    swrModel_Node swrObjTrig_RootNode;
+    unsigned char DAT_00e25dfc[0x4];
+} SWR_BLOCK(swr_own_swrObjTrig_RootNode) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrObjTrig_RootNode) == 0x20, "swr_own_swrObjTrig_RootNode size");
+_Static_assert(offsetof(struct swr_own_swrObjTrig_RootNode, swrObjTrig_RootNode) == 0x0, "swrObjTrig_RootNode");
+#pragma pop_macro("swrObjTrig_RootNode")
+
+// 0x00e25e60, 0x20 bytes
+#pragma push_macro("swrObjTrig_AnimationArray")
+#undef swrObjTrig_AnimationArray
+struct __attribute__((packed)) swr_own_swrObjTrig_AnimationArray {
+    swrModel_Animation**swrObjTrig_AnimationArray[6];
+    unsigned char DAT_00e25e78[0x8];
+} SWR_BLOCK(swr_own_swrObjTrig_AnimationArray) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrObjTrig_AnimationArray) == 0x20, "swr_own_swrObjTrig_AnimationArray size");
+_Static_assert(offsetof(struct swr_own_swrObjTrig_AnimationArray, swrObjTrig_AnimationArray) == 0x0, "swrObjTrig_AnimationArray");
+#pragma pop_macro("swrObjTrig_AnimationArray")
+
+// 0x00e25e80, 0x1140 bytes
+#pragma push_macro("swrObjTrig_NodePerTriggerArray")
+#undef swrObjTrig_NodePerTriggerArray
+struct __attribute__((packed)) swr_own_swrObjTrig_NodePerTriggerArray {
+    swrModel_NodeTransformedWithPivot swrObjTrig_NodePerTriggerArray[50];
+    unsigned char DAT_00e26fb0[0x10];
+} SWR_BLOCK(swr_own_swrObjTrig_NodePerTriggerArray) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrObjTrig_NodePerTriggerArray) == 0x1140, "swr_own_swrObjTrig_NodePerTriggerArray size");
+_Static_assert(offsetof(struct swr_own_swrObjTrig_NodePerTriggerArray, swrObjTrig_NodePerTriggerArray) == 0x0, "swrObjTrig_NodePerTriggerArray");
+#pragma pop_macro("swrObjTrig_NodePerTriggerArray")
+
+// 0x00e26fc0, 0x20 bytes
+#pragma push_macro("swrObjTrig_ModelArray1")
+#undef swrObjTrig_ModelArray1
+struct __attribute__((packed)) swr_own_swrObjTrig_ModelArray1 {
+    swrModel_Node*swrObjTrig_ModelArray1[6];
+    unsigned char DAT_00e26fd8[0x8];
+} SWR_BLOCK(swr_own_swrObjTrig_ModelArray1) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrObjTrig_ModelArray1) == 0x20, "swr_own_swrObjTrig_ModelArray1 size");
+_Static_assert(offsetof(struct swr_own_swrObjTrig_ModelArray1, swrObjTrig_ModelArray1) == 0x0, "swrObjTrig_ModelArray1");
+#pragma pop_macro("swrObjTrig_ModelArray1")
+
+// 0x00e26fe0, 0x20 bytes
+#pragma push_macro("swrObjTrig_ModelArray2")
+#undef swrObjTrig_ModelArray2
+struct __attribute__((packed)) swr_own_swrObjTrig_ModelArray2 {
+    swrModel_Node*swrObjTrig_ModelArray2[6];
+    unsigned char DAT_00e26ff8[0x8];
+} SWR_BLOCK(swr_own_swrObjTrig_ModelArray2) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrObjTrig_ModelArray2) == 0x20, "swr_own_swrObjTrig_ModelArray2 size");
+_Static_assert(offsetof(struct swr_own_swrObjTrig_ModelArray2, swrObjTrig_ModelArray2) == 0x0, "swrObjTrig_ModelArray2");
+#pragma pop_macro("swrObjTrig_ModelArray2")
+
 // 0x0050cb40
 int SWR_DATA(swrObjTrig_regionGridLayout);
 

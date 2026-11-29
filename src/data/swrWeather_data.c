@@ -91,6 +91,45 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x004b9520, 0x4 bytes
+#pragma push_macro("swrWeather_enabled")
+#undef swrWeather_enabled
+struct __attribute__((packed)) swr_own_swrWeather_enabled {
+    uint8_t swrWeather_enabled;
+    unsigned char DAT_004b9521[0x3];
+} SWR_BLOCK(swr_own_swrWeather_enabled) __attribute__((aligned(16))) = {
+    .swrWeather_enabled = 1,
+};
+_Static_assert(sizeof(struct swr_own_swrWeather_enabled) == 0x4, "swr_own_swrWeather_enabled size");
+_Static_assert(offsetof(struct swr_own_swrWeather_enabled, swrWeather_enabled) == 0x0, "swrWeather_enabled");
+#pragma pop_macro("swrWeather_enabled")
+
+// 0x004b9534, 0x44 bytes
+#pragma push_macro("swrWeather_particleCap")
+#undef swrWeather_particleCap
+struct __attribute__((packed)) swr_own_swrWeather_particleCap {
+    int swrWeather_particleCap;
+    unsigned int DAT_004b9538;
+    unsigned char DAT_004b953c[4];
+    unsigned int DAT_004b9540[10];
+    unsigned char DAT_004b9568[4];
+    unsigned int DAT_004b956c;
+    unsigned char DAT_004b9570[4];
+    unsigned int DAT_004b9574;
+} SWR_BLOCK(swr_own_swrWeather_particleCap) __attribute__((aligned(16))) = {
+    .swrWeather_particleCap = 80,
+    .DAT_004b9538 = 0x00000006,
+    .DAT_004b9540 = {
+        0x00000005, 0x00020000, 0x00000004, 0x00030000, 0x00000003, 0x00038000, 0x00000002,
+        0x0003c000, 0x00000001, 0x0003e000,
+    },
+    .DAT_004b956c = 0x0003f000,
+    .DAT_004b9574 = 0x0003f800,
+};
+_Static_assert(sizeof(struct swr_own_swrWeather_particleCap) == 0x44, "swr_own_swrWeather_particleCap size");
+_Static_assert(offsetof(struct swr_own_swrWeather_particleCap, swrWeather_particleCap) == 0x0, "swrWeather_particleCap");
+#pragma pop_macro("swrWeather_particleCap")
+
 // 0x004b9524
 uint8_t SWR_DATA(swrWeather_particleColor)[4] = {255, 255, 255, 245};
 

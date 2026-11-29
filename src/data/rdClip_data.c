@@ -91,6 +91,28 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x00df7f80, 0x50 bytes
+#pragma push_macro("rdClip_face3TSrcLights")
+#undef rdClip_face3TSrcLights
+struct __attribute__((packed)) swr_own_rdClip_face3TSrcLights {
+    rdVector4*rdClip_face3TSrcLights;
+    unsigned char DAT_00df7f84[0x4c];
+} SWR_BLOCK(swr_own_rdClip_face3TSrcLights) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdClip_face3TSrcLights) == 0x50, "swr_own_rdClip_face3TSrcLights size");
+_Static_assert(offsetof(struct swr_own_rdClip_face3TSrcLights, rdClip_face3TSrcLights) == 0x0, "rdClip_face3TSrcLights");
+#pragma pop_macro("rdClip_face3TSrcLights")
+
+// 0x00dfa500, 0x504 bytes
+#pragma push_macro("rdClip_workIntensities")
+#undef rdClip_workIntensities
+struct __attribute__((packed)) swr_own_rdClip_workIntensities {
+    rdVector4 rdClip_workIntensities[80];
+    unsigned char DAT_00dfaa00[0x4];
+} SWR_BLOCK(swr_own_rdClip_workIntensities) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdClip_workIntensities) == 0x504, "swr_own_rdClip_workIntensities size");
+_Static_assert(offsetof(struct swr_own_rdClip_workIntensities, rdClip_workIntensities) == 0x0, "rdClip_workIntensities");
+#pragma pop_macro("rdClip_workIntensities")
+
 // 0x00df7f78
 rdVector4*SWR_DATA(rdClip_face3TIntensities);
 

@@ -8,4 +8,10 @@
 // the global from SWEP1RCR.EXE nor relocates it; it only checks it against the EXE at startup.
 #define SWR_DATA(name) name
 
+// Marks the definition of a block of retail storage written in C: a packed struct holding the
+// named globals that share it and the unnamed bytes around them (DAT_<address> members).
+#define SWR_BLOCK(name) name
+
+#include <stddef.h>
+
 #endif

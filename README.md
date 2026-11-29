@@ -19,8 +19,10 @@ loader reads them from your own copy of `SWEP1RCR.EXE`, so you need an installed
 - `src/data/*.c` holds retail globals' initial values as C (`SWR_DATA(name)` marks each one),
   converted from the EXE by `standalone/tools/gen_data_c.py`. The loader neither copies nor
   relocates these; at startup it checks each one against what the EXE would have given it and
-  logs any `data mismatch` in `standalone.log`. Globals not converted yet (blocks shared by
-  several names, import slots, the unnamed start of `.rdata`) still come from the EXE.
+  logs any `data mismatch` in `standalone.log`. A global followed by unnamed bytes, or several
+  overlapping names, is one packed struct (`SWR_BLOCK(swr_own_<name>)`) whose unnamed bytes are
+  `DAT_<address>` members. Still from the EXE: the import address table and the block holding
+  it, `swrSound_recentSfxRing`, and the unnamed start of `.rdata`.
 - `standalone/standalone_crt.c` serves the C runtime the game imported; `standalone_compat.c`
   and `standalone_ddraw.c` cover the DirectInput data formats and DirectDraw loading.
 

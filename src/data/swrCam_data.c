@@ -91,6 +91,39 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x00e9ba28, 0x18 bytes
+#pragma push_macro("swrCam_unusedOffset")
+#undef swrCam_unusedOffset
+struct __attribute__((packed)) swr_own_swrCam_unusedOffset {
+    rdVector3 swrCam_unusedOffset;
+    unsigned char DAT_00e9ba34[0xc];
+} SWR_BLOCK(swr_own_swrCam_unusedOffset) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrCam_unusedOffset) == 0x18, "swr_own_swrCam_unusedOffset size");
+_Static_assert(offsetof(struct swr_own_swrCam_unusedOffset, swrCam_unusedOffset) == 0x0, "swrCam_unusedOffset");
+#pragma pop_macro("swrCam_unusedOffset")
+
+// 0x00e9ba40, 0x4 bytes
+#pragma push_macro("swrCam_lookAtMode")
+#undef swrCam_lookAtMode
+struct __attribute__((packed)) swr_own_swrCam_lookAtMode {
+    short swrCam_lookAtMode;
+    unsigned char DAT_00e9ba42[0x2];
+} SWR_BLOCK(swr_own_swrCam_lookAtMode) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrCam_lookAtMode) == 0x4, "swr_own_swrCam_lookAtMode size");
+_Static_assert(offsetof(struct swr_own_swrCam_lookAtMode, swrCam_lookAtMode) == 0x0, "swrCam_lookAtMode");
+#pragma pop_macro("swrCam_lookAtMode")
+
+// 0x00e9ba44, 0x1c bytes
+#pragma push_macro("swrCam_lookAtTarget")
+#undef swrCam_lookAtTarget
+struct __attribute__((packed)) swr_own_swrCam_lookAtTarget {
+    void*swrCam_lookAtTarget;
+    unsigned char DAT_00e9ba48[0x18];
+} SWR_BLOCK(swr_own_swrCam_lookAtTarget) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrCam_lookAtTarget) == 0x1c, "swr_own_swrCam_lookAtTarget size");
+_Static_assert(offsetof(struct swr_own_swrCam_lookAtTarget, swrCam_lookAtTarget) == 0x0, "swrCam_lookAtTarget");
+#pragma pop_macro("swrCam_lookAtTarget")
+
 // 0x00e99420
 rdMatrix44 SWR_DATA(swrCam_fixedCameraMatrices)[10];
 

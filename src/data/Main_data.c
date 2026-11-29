@@ -91,6 +91,43 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x004b7a00, 0x8 bytes
+#pragma push_macro("Main_display_intro_scene")
+#undef Main_display_intro_scene
+struct __attribute__((packed)) swr_own_Main_display_intro_scene {
+    int Main_display_intro_scene;
+    unsigned char DAT_004b7a04[0x4];
+} SWR_BLOCK(swr_own_Main_display_intro_scene) __attribute__((aligned(16))) = {
+    .Main_display_intro_scene = 1,
+};
+_Static_assert(sizeof(struct swr_own_Main_display_intro_scene) == 0x8, "swr_own_Main_display_intro_scene size");
+_Static_assert(offsetof(struct swr_own_Main_display_intro_scene, Main_display_intro_scene) == 0x0, "Main_display_intro_scene");
+#pragma pop_macro("Main_display_intro_scene")
+
+// 0x004c7aa8, 0x8 bytes
+#pragma push_macro("Main_sound_3dimpact")
+#undef Main_sound_3dimpact
+struct __attribute__((packed)) swr_own_Main_sound_3dimpact {
+    int Main_sound_3dimpact;
+    unsigned char DAT_004c7aac[0x4];
+} SWR_BLOCK(swr_own_Main_sound_3dimpact) __attribute__((aligned(16))) = {
+    .Main_sound_3dimpact = -1,
+};
+_Static_assert(sizeof(struct swr_own_Main_sound_3dimpact) == 0x8, "swr_own_Main_sound_3dimpact size");
+_Static_assert(offsetof(struct swr_own_Main_sound_3dimpact, Main_sound_3dimpact) == 0x0, "Main_sound_3dimpact");
+#pragma pop_macro("Main_sound_3dimpact")
+
+// 0x0050b58c, 0x8 bytes
+#pragma push_macro("Main_displayDialogResult")
+#undef Main_displayDialogResult
+struct __attribute__((packed)) swr_own_Main_displayDialogResult {
+    int Main_displayDialogResult;
+    unsigned char DAT_0050b590[0x4];
+} SWR_BLOCK(swr_own_Main_displayDialogResult) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_Main_displayDialogResult) == 0x8, "swr_own_Main_displayDialogResult size");
+_Static_assert(offsetof(struct swr_own_Main_displayDialogResult, Main_displayDialogResult) == 0x0, "Main_displayDialogResult");
+#pragma pop_macro("Main_displayDialogResult")
+
 // 0x004b4938
 int SWR_DATA(Main_force_feedback) = 1;
 

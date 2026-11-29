@@ -91,6 +91,56 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x00529518, 0x58 bytes
+#pragma push_macro("stdDisplay_primaryVideoMode")
+#undef stdDisplay_primaryVideoMode
+struct __attribute__((packed)) swr_own_stdDisplay_primaryVideoMode {
+    StdVideoMode stdDisplay_primaryVideoMode;
+    unsigned char DAT_00529568[0x8];
+} SWR_BLOCK(swr_own_stdDisplay_primaryVideoMode) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_stdDisplay_primaryVideoMode) == 0x58, "swr_own_stdDisplay_primaryVideoMode size");
+_Static_assert(offsetof(struct swr_own_stdDisplay_primaryVideoMode, stdDisplay_primaryVideoMode) == 0x0, "stdDisplay_primaryVideoMode");
+#pragma pop_macro("stdDisplay_primaryVideoMode")
+
+// 0x00529578, 0x80 bytes
+#pragma push_macro("stdDisplay_zBuffer")
+#undef stdDisplay_zBuffer
+#pragma push_macro("_ddSurfaceDesc")
+#undef _ddSurfaceDesc
+struct __attribute__((packed)) swr_own_stdDisplay_zBuffer {
+    union __attribute__((packed)) {
+        tVSurface stdDisplay_zBuffer;
+        struct __attribute__((packed)) { unsigned char _at__ddSurfaceDesc[0x4]; DDSURFACEDESC2 _ddSurfaceDesc; };
+    };
+} SWR_BLOCK(swr_own_stdDisplay_zBuffer) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_stdDisplay_zBuffer) == 0x80, "swr_own_stdDisplay_zBuffer size");
+_Static_assert(offsetof(struct swr_own_stdDisplay_zBuffer, stdDisplay_zBuffer) == 0x0, "stdDisplay_zBuffer");
+_Static_assert(offsetof(struct swr_own_stdDisplay_zBuffer, _ddSurfaceDesc) == 0x4, "_ddSurfaceDesc");
+#pragma pop_macro("_ddSurfaceDesc")
+#pragma pop_macro("stdDisplay_zBuffer")
+
+// 0x00ec8ca0, 0xe0 bytes
+#pragma push_macro("stdDisplay_g_frontBuffer")
+#undef stdDisplay_g_frontBuffer
+#pragma push_macro("iDirectDrawSurface4_ptr")
+#undef iDirectDrawSurface4_ptr
+#pragma push_macro("_ddSurfaceDesc2_2")
+#undef _ddSurfaceDesc2_2
+struct __attribute__((packed)) swr_own_stdDisplay_g_frontBuffer {
+    union __attribute__((packed)) {
+        tVBuffer stdDisplay_g_frontBuffer;
+        struct __attribute__((packed)) { unsigned char _at_iDirectDrawSurface4_ptr[0x60]; LPDIRECTDRAWSURFACE4 iDirectDrawSurface4_ptr; };
+        struct __attribute__((packed)) { unsigned char _at__ddSurfaceDesc2_2[0x64]; DDSURFACEDESC2 _ddSurfaceDesc2_2; };
+    };
+} SWR_BLOCK(swr_own_stdDisplay_g_frontBuffer) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_stdDisplay_g_frontBuffer) == 0xe0, "swr_own_stdDisplay_g_frontBuffer size");
+_Static_assert(offsetof(struct swr_own_stdDisplay_g_frontBuffer, stdDisplay_g_frontBuffer) == 0x0, "stdDisplay_g_frontBuffer");
+_Static_assert(offsetof(struct swr_own_stdDisplay_g_frontBuffer, iDirectDrawSurface4_ptr) == 0x60, "iDirectDrawSurface4_ptr");
+_Static_assert(offsetof(struct swr_own_stdDisplay_g_frontBuffer, _ddSurfaceDesc2_2) == 0x64, "_ddSurfaceDesc2_2");
+#pragma pop_macro("_ddSurfaceDesc2_2")
+#pragma pop_macro("iDirectDrawSurface4_ptr")
+#pragma pop_macro("stdDisplay_g_frontBuffer")
+
 // 0x004c86b8
 void (*SWR_DATA(stdDisplay_FillMainSurface_ptr))() = (void*)stdPlatform_noop;
 

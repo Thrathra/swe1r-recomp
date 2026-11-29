@@ -91,6 +91,83 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x00deb110, 0x8 bytes
+#pragma push_macro("rdModel3_pCurGeoSet")
+#undef rdModel3_pCurGeoSet
+struct __attribute__((packed)) swr_own_rdModel3_pCurGeoSet {
+    rdModel3GeoSet*rdModel3_pCurGeoSet;
+    unsigned char DAT_00deb114[0x4];
+} SWR_BLOCK(swr_own_rdModel3_pCurGeoSet) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdModel3_pCurGeoSet) == 0x8, "swr_own_rdModel3_pCurGeoSet size");
+_Static_assert(offsetof(struct swr_own_rdModel3_pCurGeoSet, rdModel3_pCurGeoSet) == 0x0, "rdModel3_pCurGeoSet");
+#pragma pop_macro("rdModel3_pCurGeoSet")
+
+// 0x00deb118, 0x10 bytes
+#pragma push_macro("rdModel3_g_localCamera")
+#undef rdModel3_g_localCamera
+struct __attribute__((packed)) swr_own_rdModel3_g_localCamera {
+    rdVector3 rdModel3_g_localCamera;
+    unsigned char DAT_00deb124[0x4];
+} SWR_BLOCK(swr_own_rdModel3_g_localCamera) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdModel3_g_localCamera) == 0x10, "swr_own_rdModel3_g_localCamera size");
+_Static_assert(offsetof(struct swr_own_rdModel3_g_localCamera, rdModel3_g_localCamera) == 0x0, "rdModel3_g_localCamera");
+#pragma pop_macro("rdModel3_g_localCamera")
+
+// 0x00df7efc, 0x8 bytes
+#pragma push_macro("rdModel3_g_lightingMode")
+#undef rdModel3_g_lightingMode
+struct __attribute__((packed)) swr_own_rdModel3_g_lightingMode {
+    RdLightMode rdModel3_g_lightingMode;
+    unsigned char DAT_00df7f00[0x4];
+} SWR_BLOCK(swr_own_rdModel3_g_lightingMode) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdModel3_g_lightingMode) == 0x8, "swr_own_rdModel3_g_lightingMode size");
+_Static_assert(offsetof(struct swr_own_rdModel3_g_lightingMode, rdModel3_g_lightingMode) == 0x0, "rdModel3_g_lightingMode");
+#pragma pop_macro("rdModel3_g_lightingMode")
+
+// 0x00df7f0c, 0xc bytes
+#pragma push_macro("rdModel3_g_numMeshLights")
+#undef rdModel3_g_numMeshLights
+struct __attribute__((packed)) swr_own_rdModel3_g_numMeshLights {
+    int rdModel3_g_numMeshLights;
+    unsigned char DAT_00df7f10[0x8];
+} SWR_BLOCK(swr_own_rdModel3_g_numMeshLights) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdModel3_g_numMeshLights) == 0xc, "swr_own_rdModel3_g_numMeshLights size");
+_Static_assert(offsetof(struct swr_own_rdModel3_g_numMeshLights, rdModel3_g_numMeshLights) == 0x0, "rdModel3_g_numMeshLights");
+#pragma pop_macro("rdModel3_g_numMeshLights")
+
+// 0x00df7f1c, 0x4 bytes
+#pragma push_macro("rdModel3_curLightSet")
+#undef rdModel3_curLightSet
+struct __attribute__((packed)) swr_own_rdModel3_curLightSet {
+    uint8_t rdModel3_curLightSet;
+    unsigned char DAT_00df7f1d[0x3];
+} SWR_BLOCK(swr_own_rdModel3_curLightSet) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdModel3_curLightSet) == 0x4, "swr_own_rdModel3_curLightSet size");
+_Static_assert(offsetof(struct swr_own_rdModel3_curLightSet, rdModel3_curLightSet) == 0x0, "rdModel3_curLightSet");
+#pragma pop_macro("rdModel3_curLightSet")
+
+// 0x00ecc474, 0xc bytes
+#pragma push_macro("rdModel3_g_numDrawnAlphaFaces")
+#undef rdModel3_g_numDrawnAlphaFaces
+struct __attribute__((packed)) swr_own_rdModel3_g_numDrawnAlphaFaces {
+    int rdModel3_g_numDrawnAlphaFaces;
+    unsigned char DAT_00ecc478[0x8];
+} SWR_BLOCK(swr_own_rdModel3_g_numDrawnAlphaFaces) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdModel3_g_numDrawnAlphaFaces) == 0xc, "swr_own_rdModel3_g_numDrawnAlphaFaces size");
+_Static_assert(offsetof(struct swr_own_rdModel3_g_numDrawnAlphaFaces, rdModel3_g_numDrawnAlphaFaces) == 0x0, "rdModel3_g_numDrawnAlphaFaces");
+#pragma pop_macro("rdModel3_g_numDrawnAlphaFaces")
+
+// 0x00ecc4a0, 0x1b60 bytes
+#pragma push_macro("rdModel3_clipSrc")
+#undef rdModel3_clipSrc
+struct __attribute__((packed)) swr_own_rdModel3_clipSrc {
+    rdMeshinfo rdModel3_clipSrc;
+    unsigned char DAT_00ecc4c0[0x1b40];
+} SWR_BLOCK(swr_own_rdModel3_clipSrc) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_rdModel3_clipSrc) == 0x1b60, "swr_own_rdModel3_clipSrc size");
+_Static_assert(offsetof(struct swr_own_rdModel3_clipSrc, rdModel3_clipSrc) == 0x0, "rdModel3_clipSrc");
+#pragma pop_macro("rdModel3_clipSrc")
+
 // 0x00deb128
 rdVector3 SWR_DATA(rdModel3_aClippedVerts)[80];
 

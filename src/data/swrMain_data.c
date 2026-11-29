@@ -91,6 +91,60 @@
 #include "types_directx.h"
 #include "types_enums.h"
 
+// 0x004b5c40, 0x134 bytes
+#pragma push_macro("swrMain_debugKeysUnkFlag")
+#undef swrMain_debugKeysUnkFlag
+struct __attribute__((packed)) swr_own_swrMain_debugKeysUnkFlag {
+    int swrMain_debugKeysUnkFlag;
+    char DAT_004b5c44[8];
+    unsigned int DAT_004b5c4c;
+    char DAT_004b5c50[12];
+    char DAT_004b5c5c[44];
+    char DAT_004b5c88[44];
+    char DAT_004b5cb4[44];
+    char DAT_004b5ce0[36];
+    char DAT_004b5d04[36];
+    char DAT_004b5d28[40];
+    char DAT_004b5d50[36];
+} SWR_BLOCK(swr_own_swrMain_debugKeysUnkFlag) __attribute__((aligned(16))) = {
+    .swrMain_debugKeysUnkFlag = 1,
+    .DAT_004b5c44 = "snap_",
+    .DAT_004b5c4c = 0x00006272,
+    .DAT_004b5c50 = "%s%03d.bmp",
+    .DAT_004b5c5c = "/MONDOTEXT_H_0370/Force Feedback DISABLED\n",
+    .DAT_004b5c88 = "/MONDOTEXT_H_0369/Force Feedback ENABLED\n",
+    .DAT_004b5cb4 = "/MONDOTEXT_H_0368/No force-effects loaded.\n",
+    .DAT_004b5ce0 = "/MONDOTEXT_H_0366/Mouse DISABLED\n",
+    .DAT_004b5d04 = "/MONDOTEXT_H_0365/Mouse ENABLED\n",
+    .DAT_004b5d28 = "/MONDOTEXT_H_0364/Joystick DISABLED\n",
+    .DAT_004b5d50 = "/MONDOTEXT_H_0363/Joystick ENABLED\n",
+};
+_Static_assert(sizeof(struct swr_own_swrMain_debugKeysUnkFlag) == 0x134, "swr_own_swrMain_debugKeysUnkFlag size");
+_Static_assert(offsetof(struct swr_own_swrMain_debugKeysUnkFlag, swrMain_debugKeysUnkFlag) == 0x0, "swrMain_debugKeysUnkFlag");
+#pragma pop_macro("swrMain_debugKeysUnkFlag")
+
+// 0x0050b5a0, 0x8 bytes
+#pragma push_macro("swrMain_initialized")
+#undef swrMain_initialized
+struct __attribute__((packed)) swr_own_swrMain_initialized {
+    int swrMain_initialized;
+    unsigned char DAT_0050b5a4[0x4];
+} SWR_BLOCK(swr_own_swrMain_initialized) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrMain_initialized) == 0x8, "swr_own_swrMain_initialized size");
+_Static_assert(offsetof(struct swr_own_swrMain_initialized, swrMain_initialized) == 0x0, "swrMain_initialized");
+#pragma pop_macro("swrMain_initialized")
+
+// 0x00ea0180, 0x20 bytes
+#pragma push_macro("swrMain_raceActiveForUi")
+#undef swrMain_raceActiveForUi
+struct __attribute__((packed)) swr_own_swrMain_raceActiveForUi {
+    int swrMain_raceActiveForUi;
+    unsigned char DAT_00ea0184[0x1c];
+} SWR_BLOCK(swr_own_swrMain_raceActiveForUi) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_swrMain_raceActiveForUi) == 0x20, "swr_own_swrMain_raceActiveForUi size");
+_Static_assert(offsetof(struct swr_own_swrMain_raceActiveForUi, swrMain_raceActiveForUi) == 0x0, "swrMain_raceActiveForUi");
+#pragma pop_macro("swrMain_raceActiveForUi")
+
 // 0x004b7a38
 void*SWR_DATA(swrMain_GuiAdvanceFunction) = (void*)swrMain2_GuiAdvance;
 

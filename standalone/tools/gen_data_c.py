@@ -26,6 +26,7 @@ import gen_owned_globals as owned  # noqa: E402
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 TEXT_LO, TEXT_HI = 0x00401000, 0x004AC000
 DATA_LO, DATA_HI = owned.DATA_LO, owned.DATA_HI
+RDATA_LO, RDATA_HI = 0x004AC000, 0x004B2000  # retail .rdata: read-only, so literals can stand in
 
 
 class Unconvertible(Exception):
@@ -159,16 +160,33 @@ class Types:
 
 
 # ------------------------------------------------------------------------------------------- values
+def decimal_to_f32(s):
+    """Bits of decimal s rounded straight to binary32 (as the compiler does), not via a double."""
+    from fractions import Fraction
+    x = Fraction(s)
+    near = struct.unpack('<I', struct.pack('<f', float(x)))[0]
+    best = None
+    for bits in (near - 1, near, near + 1):
+        if bits < 0 or (bits >> 23) & 0xff == 0xff:
+            continue
+        d = abs(Fraction(struct.unpack('<f', struct.pack('<I', bits))[0]) - x)
+        if best is None or d < best[0] or (d == best[0] and bits % 2 == 0):
+            best = (d, bits)
+    return struct.pack('<I', best[1])
+
+
 def fmt_float(bits4):
     v = struct.unpack('<f', bits4)[0]
     if math.isnan(v) or math.isinf(v):
         raise Unconvertible('NaN/inf float')
     for p in range(1, 10):
         s = '%.*g' % (p, v)
-        if struct.pack('<f', float(s)) == bits4:
+        if decimal_to_f32(s) == bits4:
             break
     if 'e' in s and 1e-6 <= abs(v) < 1e9:
-        s = ('%.12f' % float(s)).rstrip('0')
+        from decimal import Decimal
+        s = format(Decimal(s), 'f')
+        s = s.rstrip('0') if '.' in s else s
         if s.endswith('.'):
             s += '0'
     if 'e' not in s and '.' not in s:
@@ -222,6 +240,7 @@ class Converter:
         self.code_relocs = code_relocs
         self.used_funcs = set()
         self.literals = 0
+        self.current_block = None
 
     # Where a retail data address lives now, as a C expression of type char*-compatible address.
     def data_target(self, v):
@@ -232,6 +251,9 @@ class Converter:
         start, extent, storage, names = self.blocks[i]
         if v >= start + extent:
             raise Unconvertible('pointer 0x%08x past every block' % v)
+        if storage is not None and storage == self.current_block:
+            # Inside the block being written, whose names are #undef'd there.
+            return '(unsigned char*)&%s + 0x%x' % (storage, v - start)
         for addr, size, name, typ in names:
             if addr <= v < addr + max(size, 1):
                 off = v - addr
@@ -248,7 +270,7 @@ class Converter:
                 return '(char*)&%s + 0x%x' % (name, off)
         if storage is None:
             raise Unconvertible('pointer 0x%08x into a block without storage' % v)
-        return '%s + 0x%x' % (storage, v - start)
+        return '(unsigned char*)&%s + 0x%x' % (storage, v - start)
 
     def string_at(self, v):
         raw = self.exe.bytes(v, 4096)
@@ -263,15 +285,22 @@ class Converter:
         cast = '(int)' if as_int else '(void*)'
         if a in self.data_relocs and DATA_LO <= v < DATA_HI:
             target = self.data_target(v)
-            if char_target and not target.startswith(('&', '(char*)&')) and not re.match(r'\w+$', target):
-                # A string with no name of its own: the literal itself (the loader compares contents).
+            if (char_target and RDATA_LO <= v < RDATA_HI and not target.startswith(('&', '(char*)&'))
+                    and not re.match(r'\w+$', target)):
+                # A read-only string with no name of its own: the literal itself (the loader compares
+                # contents). Anything in .data keeps pointing at its storage: it may be written.
                 lit = self.string_at(v)
                 if lit is not None:
                     self.literals += 1
                     return lit
             if char_target and re.match(r'\w+$', target):
                 return target
-            return cast + '(' + target + ')'
+            note = ''
+            if char_target and not as_int:
+                lit = self.string_at(v)
+                if lit is not None and len(lit) >= 8:
+                    note = ' /* %s */' % lit.replace('*/', '* /')
+            return cast + '(' + target + ')' + note
         if a in self.code_relocs and TEXT_LO <= v < TEXT_HI:
             if v in self.funcs:
                 self.used_funcs.add(self.funcs[v])
@@ -511,17 +540,200 @@ def dwarf_types(build_dir, globals_h):
     return Types(dies), var_types
 
 
-def declarator(ptr_type, name):
+def declarator(ptr_type, name, marker='SWR_DATA(%s)'):
     """C declaration of `name` for a globals.h pointer type such as "float*" or "int(*)[4]"."""
     t = ptr_type.strip()
+    n = marker % name
     m = re.fullmatch(r'([\w *]+?)\s*\((\*+)\)(.*)', t)
     if not m:
-        return '__typeof__(*(%s)0) SWR_DATA(%s)' % (t, name)
+        return '__typeof__(*(%s)0) %s' % (t, n)
     base, stars, rest = m.group(1).strip(), m.group(2)[1:], m.group(3).strip()
     if stars:
-        return '%s (%sSWR_DATA(%s))%s' % (base, stars, name, rest)
+        return '%s (%s%s)%s' % (base, stars, n, rest)
     sep = '' if base.endswith('*') else ' '
-    return '%s%sSWR_DATA(%s)%s' % (base, sep, name, rest)
+    return '%s%s%s%s' % (base, sep, n, rest)
+
+
+# ------------------------------------------------------------------------------- blocks of storage
+# A block is a named global plus whatever follows it up to the next named global (bytes the code
+# may reach through it), or several overlapping names. It becomes one packed struct, so its layout
+# is retail's byte for byte: named globals are members of their own type, overlapping ones share
+# an anonymous union, and the unnamed bytes between them become DAT_<address> members typed by what
+# they hold (strings, string tables, pointers, floats, words, bytes).
+
+def nice_float(bits):
+    e = (bits >> 23) & 0xff
+    if not 100 <= e <= 154:
+        return None
+    try:
+        s = fmt_float(struct.pack('<I', bits))
+    except Unconvertible:
+        return None
+    digits = re.sub(r'[^0-9]', '', s.split('e')[0].rstrip('f')).strip('0')
+    return s if len(digits) <= 6 else None
+
+
+def gap_members(conv, lo, hi):
+    """[(decl, init or None)] for the unnamed bytes [lo, hi)."""
+    exe = conv.exe
+    raw = exe.bytes(lo, hi - lo)
+    if not any(raw) and not conv.has_reloc(lo, hi - lo):
+        return [('unsigned char DAT_%08x[0x%x]' % (lo, hi - lo), None)]
+    cells = []  # (kind, addr, size, value)
+    p = lo
+    while p < hi:
+        b = raw[p - lo]
+        if p % 4 or p + 4 > hi:
+            cells.append(('b', p, 1, b))
+            p += 1
+            continue
+        v = struct.unpack_from('<I', raw, p - lo)[0]
+        if v and (p in conv.data_relocs or p in conv.code_relocs):
+            val = conv.pointer_value(p, v, char_target=True)
+            if val.startswith('"'):
+                cells.append(('s', p, 4, val))
+            elif not val.startswith('(void*)0x'):
+                cells.append(('p', p, 4, val))
+            else:
+                cells.append(('u', p, 4, '0x%08x' % v))
+            p += 4
+            continue
+        nul = raw.find(bytes(1), p - lo)
+        if nul > p - lo:
+            text = raw[p - lo:nul]
+            end = (nul + 1 + 3) & ~3
+            if (len(text) >= 3 and printable(text) and any(chr(c).isalpha() for c in text) and end <= hi - lo
+                    and not any(raw[nul:end]) and not conv.has_reloc(p, end - (p - lo))):
+                cells.append(('str', p, end - (p - lo), c_string(text)))
+                p = lo + end
+                continue
+        if v == 0:
+            cells.extend(('b', p + k, 1, 0) for k in range(4))
+        elif nice_float(v):
+            cells.append(('f', p, 4, nice_float(v)))
+        else:
+            cells.append(('u', p, 4, '0x%08x' % v))
+        p += 4
+    members = []
+    i = 0
+    ctype = {'b': 'unsigned char', 'u': 'unsigned int', 'f': 'float', 'p': 'void*', 's': 'char*'}
+    while i < len(cells):
+        kind, a = cells[i][0], cells[i][1]
+        if kind == 'str':
+            members.append(('char DAT_%08x[%d]' % (a, cells[i][2]), cells[i][3]))
+            i += 1
+            continue
+        j = i
+        while j < len(cells) and cells[j][0] == kind:
+            j += 1
+        run = cells[i:j]
+        vals = [c[3] for c in run]
+        if kind == 'b':
+            nz = [k for k, x in enumerate(vals) if x]
+            init = None if not nz else conv.layout(['0x%02x' % x for x in vals[:nz[-1] + 1]], 1)
+            members.append(('unsigned char DAT_%08x[%d]' % (a, len(run)), init))
+        elif len(run) == 1:
+            members.append(('%s DAT_%08x' % (ctype[kind], a), vals[0]))
+        else:
+            members.append(('%s DAT_%08x[%d]' % (ctype[kind], a, len(run)), conv.layout(vals, 1)))
+        i = j
+    return members
+
+
+def member_size(types, die, size):
+    return size if size else None
+
+
+def convert_block(conv, types, ptr_types, start, extent, storage, names):
+    """Text of the C definition of one block (raises Unconvertible)."""
+    conv.current_block = storage
+    items = []
+    for k, (addr, size, name, die) in enumerate(names):
+        if die is None:
+            raise Unconvertible('%s has no type' % name)
+        decl = declarator(ptr_types[name], name, '%s')
+        if size == 0:
+            # Unsized array: as long as the room before the next name.
+            nxt = min([a for a, s, n, d in names if a > addr] + [start + extent])
+            elem, _ = types.strip(at_ref(die['DW_AT_type']))
+            es = types.size(elem)
+            if (nxt - addr) % es:
+                raise Unconvertible('%s: unsized array does not fit' % name)
+            size = nxt - addr
+            decl = decl.replace('[]', '[%d]' % (size // es))
+            value = conv.array_dims(elem, [size // es], addr, 1)
+        else:
+            # The C type's own size; any extent past it is unnamed bytes of the block.
+            size = types.size(die)
+            value = conv.value(die, addr, 1)
+        items.append((addr, size, name, decl, value))
+    items.sort(key=lambda x: (x[0], -x[1]))
+    members = []
+    pos = start
+    i = 0
+    while i < len(items):
+        cs, cend = items[i][0], items[i][0] + items[i][1]
+        j = i + 1
+        while j < len(items) and items[j][0] < cend:
+            cend = max(cend, items[j][0] + items[j][1])
+            j += 1
+        cluster = items[i:j]
+        if cs > pos:
+            members += gap_members(conv, pos, cs)
+        if len(cluster) == 1:
+            members.append((cluster[0][3], cluster[0][4]))
+        else:
+            full = [c for c in cluster if c[0] == cs and c[0] + c[1] == cend]
+            raw_cluster = conv.exe.bytes(cs, cend - cs)
+            if not full and (any(raw_cluster) or conv.has_reloc(cs, cend - cs)):
+                raise Unconvertible('overlapping names with no member covering 0x%08x-0x%08x' % (cs, cend))
+            parts = []
+            for a, s, n, d, v in cluster:
+                if a == cs:
+                    parts.append('        %s;' % d)
+                else:
+                    parts.append('        struct __attribute__((packed)) { unsigned char _at_%s[0x%x]; %s; };' % (n, a - cs, d))
+            body = 'union __attribute__((packed)) {\n' + '\n'.join(parts) + '\n    }'
+            members.append((body, None))
+            if full and full[0][4] is not None:
+                members.append((None, (full[0][2], full[0][4])))
+        pos = max(pos, cend)
+        i = j
+    if pos < start + extent:
+        members += gap_members(conv, pos, start + extent)
+    conv.current_block = None
+
+    names_only = [it[2] for it in items]
+    out = ['// 0x%08x, 0x%x bytes' % (start, extent)]
+    for n in names_only:
+        out.append('#pragma push_macro("%s")' % n)
+        out.append('#undef %s' % n)
+    out.append('struct __attribute__((packed)) %s {' % storage)
+    inits = []
+    named_inits = {it[2]: it[4] for it in items}
+    for decl, init in members:
+        if decl is None:
+            inits.append('    .%s = %s,' % init)
+            continue
+        out.append('    %s;' % decl)
+        m = re.search(r'\b(DAT_[0-9a-f]{8}|%s)\b' % '|'.join(map(re.escape, names_only)), decl) if not decl.startswith('union') else None
+        if m is None:
+            continue
+        name = m.group(1)
+        if init is not None:
+            inits.append('    .%s = %s,' % (name, init))
+    if inits:
+        out.append('} SWR_BLOCK(%s) __attribute__((aligned(16))) = {' % storage)
+        out += inits
+        out.append('};')
+    else:
+        out.append('} SWR_BLOCK(%s) __attribute__((aligned(16)));' % storage)
+    out.append('_Static_assert(sizeof(struct %s) == 0x%x, "%s size");' % (storage, extent, storage))
+    for a, s, n, d, v in items:
+        out.append('_Static_assert(offsetof(struct %s, %s) == 0x%x, "%s");' % (storage, n, a - start, n))
+    for n in reversed(names_only):
+        out.append('#pragma pop_macro("%s")' % n)
+    return '\n'.join(out) + '\n'
 
 
 def module_of(name):
@@ -570,6 +782,22 @@ def main():
     out = collections.defaultdict(list)
     skipped = []
     done = 0
+    nblocks = 0
+    for start, extent, storage, names in blocks:
+        if storage is None or start < DATA_LO:
+            continue
+        if only and not any(only.search(n[2]) for n in names):
+            continue
+        try:
+            if start < exe.iat[1] and start + extent > exe.iat[0]:
+                raise Unconvertible('holds import address table slots')
+            text = convert_block(conv, types, ptr_types, start, extent, storage, names)
+        except Unconvertible as e:
+            conv.current_block = None
+            skipped.append('%-40s 0x%08x block: %s' % (names[0][2], start, e))
+            continue
+        out[module_of(names[0][2])].append(text)
+        nblocks += 1
     for start, extent, storage, names in blocks:
         if storage is not None or start < DATA_LO:
             continue
@@ -604,6 +832,7 @@ def main():
         open(os.path.join(out_dir, mod + '_data.c'), 'w', encoding='ascii', newline='\n').write('\n'.join(body))
     open(os.path.join(build_dir, 'data_skipped.txt'), 'w').write('\n'.join(skipped) + '\n')
     print('%d string literals' % conv.literals)
+    print('%d blocks converted' % nblocks)
     print('%d globals converted into %d files, %d skipped (%s)' % (done, len(out), len(skipped),
                                                                 os.path.join(build_dir, 'data_skipped.txt')))
 
