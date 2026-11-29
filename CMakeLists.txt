@@ -84,6 +84,9 @@ add_custom_command(
 )
 add_custom_target(generate_hooks ALL DEPENDS generated_hooks.stamp)
 
+# Initial values written in C: src/data/*.c (standalone/tools/gen_data_c.py converts them from the EXE).
+file(GLOB DATA_SOURCES src/data/*.c)
+
 # Owned globals: every named global with bytes of its own becomes a real variable
 # (standalone/tools/gen_owned_globals.py). Sizes come from the compiler, via a small program.
 set(OWNED_DIR ${CMAKE_CURRENT_BINARY_DIR}/owned)
@@ -103,9 +106,10 @@ add_custom_command(OUTPUT ${OWNED_DIR}/globals_owned.h ${OWNED_DIR}/globals_owne
     COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/standalone/tools/gen_owned_globals.py owned
             ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/globals.h ${OWNED_DIR}/global_sizes.txt
             ${CMAKE_CURRENT_SOURCE_DIR}/standalone/owned_extents.txt
-            ${OWNED_DIR}/globals_owned.h ${OWNED_DIR}/globals_owned.c $<$<BOOL:${SWR_STANDALONE_OWNED_GUARDED}>:guarded>
+            ${OWNED_DIR}/globals_owned.h ${OWNED_DIR}/globals_owned.c data=${CMAKE_CURRENT_SOURCE_DIR}/src/data
+            $<$<BOOL:${SWR_STANDALONE_OWNED_GUARDED}>:guarded>
     DEPENDS swr_global_sizes ${CMAKE_CURRENT_SOURCE_DIR}/standalone/tools/gen_owned_globals.py
-            ${CMAKE_CURRENT_SOURCE_DIR}/standalone/owned_extents.txt
+            ${CMAKE_CURRENT_SOURCE_DIR}/standalone/owned_extents.txt ${DATA_SOURCES}
     VERBATIM)
 add_custom_target(generate_owned_globals DEPENDS ${OWNED_DIR}/globals_owned.h ${OWNED_DIR}/globals_owned.c)
 # Keeps each canary right after its block (see gen_owned_globals.py).
@@ -115,6 +119,7 @@ file(GLOB STANDALONE_OWN standalone/*.c)
 add_executable(swe1r_standalone WIN32
     ${SOURCES}
     ${STANDALONE_OWN}
+    ${DATA_SOURCES}
     ${OWNED_DIR}/globals_owned.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/hook_generated.c)
 add_dependencies(swe1r_standalone generate_global_h generate_hooks generate_owned_globals)

@@ -45,8 +45,8 @@ static uint8_t* retail_va(uint32_t va)
 #ifdef SWR_GLOBALS_OWNED
 #include "standalone_owned.h"
 
-// Wherever retail data address a lives now: the owned variable that covers it, else the image.
-void* swr_data_ptr(unsigned a)
+// The owned global that covers retail data address a, if any.
+static const StandaloneOwnedGlobal* owned_at(unsigned a)
 {
     int lo = 0, hi = standalone_owned_global_count - 1;
     while (lo <= hi) {
@@ -57,10 +57,27 @@ void* swr_data_ptr(unsigned a)
         else if (a >= g->retail + g->size)
             lo = mid + 1;
         else
-            return (char*)g->ours + (a - g->retail);
+            return g;
     }
-    return SWR_IMAGE_PTR(a);
+    return NULL;
 }
+
+// Wherever retail data address a lives now: the owned variable that covers it, else the image.
+void* swr_data_ptr(unsigned a)
+{
+    const StandaloneOwnedGlobal* g = owned_at(a);
+    return g ? (char*)g->ours + (a - g->retail) : SWR_IMAGE_PTR(a);
+}
+
+// Whether the dword at retail address a belongs to a global whose initial value is C source.
+static int in_converted(unsigned a)
+{
+    const StandaloneOwnedGlobal* g = owned_at(a);
+    return g && g->converted;
+}
+
+// Retail bytes of the converted globals, kept from the EXE for standalone_verify_converted_data.
+static uint8_t** converted_expected;
 
 #define OWNED_POISON 0xd5
 
@@ -99,6 +116,8 @@ static void owned_allocate_guarded(void)
     owned_guard_reported = (uint8_t*)calloc(standalone_owned_global_count, 1);
     for (int i = 0; i < standalone_owned_global_count; i++) {
         StandaloneOwnedGlobal* g = &standalone_owned_globals[i];
+        if (g->converted)
+            continue;
         uint32_t pages = (g->size + 0xfff) / 0x1000;
         uint8_t* base = (uint8_t*)VirtualAlloc(NULL, (pages + 1) * 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
         DWORD old;
@@ -130,7 +149,7 @@ void standalone_owned_report_stale(FILE* log)
                 break;
             }
         }
-        for (int k = 0; k < standalone_owned_canary_size; k++) {
+        for (int k = 0; g->canary && k < standalone_owned_canary_size; k++) {
             if (g->canary[k] != OWNED_POISON) {
                 fprintf(log, "  overrun: past %s (0x%08x, size 0x%x) by at least 0x%x\n", g->name, g->retail, g->size, k + 1);
                 overrun++;
@@ -470,13 +489,22 @@ static void map_retail(void)
     // lives, is pointed at wherever its target lives.
     if (standalone_owned_guarded)
         owned_allocate_guarded();
+    converted_expected = (uint8_t**)calloc(standalone_owned_global_count, sizeof(uint8_t*));
     for (int i = 0; i < standalone_owned_global_count; i++) {
         const StandaloneOwnedGlobal* g = &standalone_owned_globals[i];
-        if (g->retail >= SWR_DATA_LO)
-            memcpy(g->ours, retail_va(g->retail), g->size);
+        if (g->retail < SWR_DATA_LO)
+            continue;
+        if (g->converted) {
+            converted_expected[i] = (uint8_t*)malloc(g->size);
+            memcpy(converted_expected[i], retail_va(g->retail), g->size);
+            continue;
+        }
+        memcpy(g->ours, retail_va(g->retail), g->size);
     }
     int moved = 0;
     for (int i = 0; i < standalone_data_reloc_count; i++) {
+        if (in_converted(standalone_data_relocs[i]))
+            continue;
         uint32_t* slot = (uint32_t*)swr_data_ptr(standalone_data_relocs[i]);
         if (*slot >= SWR_DATA_LO && *slot < SWR_DATA_HI) {
             *slot = (uint32_t)swr_data_ptr(*slot);
@@ -491,7 +519,8 @@ static void map_retail(void)
         const StandaloneOwnedGlobal* g = &standalone_owned_globals[i];
         if (g->retail >= SWR_DATA_LO)
             memset(retail_va(g->retail), OWNED_POISON, g->size);
-        memset(g->canary, OWNED_POISON, standalone_owned_canary_size);
+        if (g->canary)
+            memset(g->canary, OWNED_POISON, standalone_owned_canary_size);
     }
     atexit(report_stale_at_exit);
 #else
@@ -644,21 +673,33 @@ static DWORD WINAPI zclear_thread(LPVOID unused)
 extern const uint32_t standalone_code_relocs[];
 extern const int standalone_code_reloc_count;
 
+// What a retail code address in data becomes: our body, else the owned global (dinput.lib data
+// linked into retail .text), else itself.
+static uint32_t code_pointer_target(uint32_t v)
+{
+    if (v < RETAIL_TEXT_LO || v >= RETAIL_TEXT_HI)
+        return v;
+    uint32_t body = standalone_body_of(v);
+    if (body)
+        return body;
+    return (uint32_t)SWR_GLOBAL_PTR(v);
+}
+
 static void relocate_code_pointers(void)
 {
     int moved = 0, unknown = 0;
     for (int i = 0; i < standalone_code_reloc_count; i++) {
+#ifdef SWR_GLOBALS_OWNED
+        if (in_converted(standalone_code_relocs[i]))
+            continue;
+#endif
         uint32_t* slot = (uint32_t*)SWR_GLOBAL_PTR(standalone_code_relocs[i]);
         uint32_t v = *slot;
         if (v < RETAIL_TEXT_LO || v >= RETAIL_TEXT_HI)
             continue;
-        uint32_t body = standalone_body_of(v);
-        void* owned = SWR_GLOBAL_PTR(v);
-        if (body) {
-            *slot = body;
-            moved++;
-        } else if ((uint32_t)owned != v) {
-            *slot = (uint32_t)owned;
+        uint32_t to = code_pointer_target(v);
+        if (to != v) {
+            *slot = to;
             moved++;
         } else if (unknown++ < 16) {
             fprintf(standalone_log, "code pointer at 0x%08x -> 0x%08x has no body\n", standalone_code_relocs[i], v);
@@ -666,6 +707,72 @@ static void relocate_code_pointers(void)
     }
     fprintf(standalone_log, "code pointers: %d moved to our bodies, %d left (no body)\n", moved, unknown);
 }
+
+#ifdef SWR_GLOBALS_OWNED
+static int reloc_listed(const uint32_t* list, int n, uint32_t a)
+{
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (list[mid] == a)
+            return 1;
+        if (list[mid] < a)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    return 0;
+}
+
+static int same_c_string(const char* a, const char* b)
+{
+    return !IsBadStringPtrA(a, 4096) && !IsBadStringPtrA(b, 4096) && !strcmp(a, b);
+}
+
+// Each global defined in src/data must hold exactly what the EXE path would have put there: retail's
+// bytes with data pointers moved to their owned targets and code pointers to our bodies. A string
+// pointer may instead point at a C literal with the same text.
+int standalone_verify_converted_data(void)
+{
+    int checked = 0, bad = 0, literals = 0;
+    for (int i = 0; i < standalone_owned_global_count; i++) {
+        const StandaloneOwnedGlobal* g = &standalone_owned_globals[i];
+        if (!g->converted || !converted_expected || !converted_expected[i])
+            continue;
+        checked++;
+        uint8_t* want = converted_expected[i];
+        const uint8_t* have = (const uint8_t*)g->ours;
+        int reported = 0;
+        for (uint32_t k = 0; k < g->size;) {
+            uint32_t a = g->retail + k;
+            int is_data = reloc_listed(standalone_data_relocs, standalone_data_reloc_count, a);
+            int is_code = reloc_listed(standalone_code_relocs, standalone_code_reloc_count, a);
+            if ((is_data || is_code) && k + 4 <= g->size) {
+                uint32_t v = *(uint32_t*)(want + k), h = *(const uint32_t*)(have + k);
+                if (is_data && v >= SWR_DATA_LO && v < SWR_DATA_HI)
+                    v = (uint32_t)swr_data_ptr(v);
+                else if (is_code)
+                    v = code_pointer_target(v);
+                if (v != h && is_data && same_c_string((const char*)v, (const char*)h)) {
+                    literals++;
+                } else if (v != h && reported++ < 4) {
+                    fprintf(standalone_log, "data mismatch: %s+0x%x (0x%08x) pointer ours %08x expected %08x\n", g->name, k, a, h, v);
+                }
+                k += 4;
+                continue;
+            }
+            if (want[k] != have[k] && reported++ < 4)
+                fprintf(standalone_log, "data mismatch: %s+0x%x (0x%08x) ours %02x expected %02x\n", g->name, k, a, have[k], want[k]);
+            k++;
+        }
+        bad += reported != 0;
+        free(want);
+        converted_expected[i] = NULL;
+    }
+    fprintf(standalone_log, "src/data: %d globals checked against the EXE, %d differ, %d string pointers are C literals\n", checked, bad, literals);
+    return bad;
+}
+#endif
 
 // Runs before the CRT calls WinMain, as early as a constructor can, so the 0x400000 range is still free.
 __attribute__((constructor(101))) static void standalone_init(void)
@@ -694,6 +801,9 @@ __attribute__((constructor(101))) static void standalone_init(void)
     map_retail();
     standalone_install_bodies();
     relocate_code_pointers();
+#ifdef SWR_GLOBALS_OWNED
+    standalone_verify_converted_data();
+#endif
     standalone_install_compat();
     if (!GetEnvironmentVariableA("SWR_STANDALONE_NO_ZCLEAR", NULL, 0))
         CreateThread(NULL, 0, zclear_thread, NULL, 0, NULL);

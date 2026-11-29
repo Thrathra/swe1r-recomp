@@ -1,7 +1,8 @@
 build/
 build-*/
 CMakeUserPresets.json
-src/generated/
+src/generated/*
+!src/generated/.gitkeep
 __pycache__/
 *.pyc
 *.exe

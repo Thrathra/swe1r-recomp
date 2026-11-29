@@ -16,6 +16,11 @@ loader reads them from your own copy of `SWEP1RCR.EXE`, so you need an installed
   (`standalone/data_relocs.c`, from `standalone/tools/gen_data_relocs.py`). Code pointers stored
   in data are redirected to our bodies.
 - Nothing is mapped at a retail address; the EXE is built with ASLR.
+- `src/data/*.c` holds retail globals' initial values as C (`SWR_DATA(name)` marks each one),
+  converted from the EXE by `standalone/tools/gen_data_c.py`. The loader neither copies nor
+  relocates these; at startup it checks each one against what the EXE would have given it and
+  logs any `data mismatch` in `standalone.log`. Globals not converted yet (blocks shared by
+  several names, import slots, the unnamed start of `.rdata`) still come from the EXE.
 - `standalone/standalone_crt.c` serves the C runtime the game imported; `standalone_compat.c`
   and `standalone_ddraw.c` cover the DirectInput data formats and DirectDraw loading.
 
@@ -35,6 +40,12 @@ cmake --build build -j
 
 The generated sources (`src/generated/`) are produced by `scripts/GenerateHooks.py` and
 `scripts/GenerateGlobalHeaderFromSymbols.py`; run both once before the first configure.
+
+To regenerate `src/data` (after a build, which provides `build/owned/global_sizes.txt`):
+
+```
+python standalone/tools/gen_data_c.py <path to SWEP1RCR.EXE> build src/data
+```
 
 ## Run
 

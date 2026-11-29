@@ -12,6 +12,8 @@
 # void* but holds eight device records) still lands in the same storage. Overlapping names share
 # one block. A global whose type exactly fills its footprint becomes a plain variable of that type.
 # Only bytes before the first named global stay in the retail image.
+import glob
+import os
 import re
 import sys
 
@@ -79,6 +81,17 @@ def storage_groups(g, sizes):
 CANARY = 32  # poisoned bytes after each storage block; the loader reports any that change
 
 
+DATA_DEF = re.compile(r'SWR_DATA\((\w+)\)')
+
+
+def read_converted(data_dir):
+    """Globals whose initial value is written in C (src/data/*.c, marked SWR_DATA(name))."""
+    names = set()
+    for path in glob.glob(os.path.join(data_dir, '*.c')):
+        names.update(DATA_DEF.findall(open(path, encoding='ascii').read()))
+    return names
+
+
 def read_extents(path):
     out = {}
     for line in open(path):
@@ -88,7 +101,8 @@ def read_extents(path):
     return out
 
 
-def write_owned(globals_h, sizes_txt, extents_txt, out_h, out_c, guarded=False):
+def write_owned(globals_h, sizes_txt, extents_txt, out_h, out_c, guarded=False, data_dir=None):
+    converted = read_converted(data_dir) if data_dir else set()
     g = read_globals(globals_h)
     sizes = {}
     for line in open(sizes_txt):
@@ -113,18 +127,26 @@ def write_owned(globals_h, sizes_txt, extents_txt, out_h, out_c, guarded=False):
     for i, grp in enumerate(groups):
         addr, size, name, ptr_type = grp['names'][0]
         canary = 'swr_canary_%d' % i
+        plain = len(grp['names']) == 1 and size == grp['extent'] and not SDK_NAME.match(name)
+        if plain and name in converted:
+            # Defined with its initial value in src/data; the loader leaves it alone.
+            h.append('#undef %s' % name)
+            h.append('extern __typeof__(*(%s)0) %s; // 0x%08x' % (ptr_type, name, addr))
+            table.append((grp['start'], '&' + name, grp['extent'], name, '0', 1))
+            typed += 1
+            continue
         if guarded:
             for a, sz, n, t in grp['names']:
                 h.append('#undef %s' % n)
                 h.append('#define %s (*(%s)(swr_owned_ptr[%d] + 0x%x))' % (n, t, i, a - grp['start']))
-            table.append((grp['start'], '0', grp['extent'], name, '0'))
+            table.append((grp['start'], '0', grp['extent'], name, '0', 0))
             continue
-        if len(grp['names']) == 1 and size == grp['extent'] and not SDK_NAME.match(name):
+        if plain:
             h.append('#undef %s' % name)
             h.append('extern __typeof__(*(%s)0) %s; // 0x%08x' % (ptr_type, name, addr))
             c.append('__typeof__(*(%s)0) %s;' % (ptr_type, name))
             c.append('unsigned char %s[%d];' % (canary, CANARY))
-            table.append((grp['start'], '&' + name, grp['extent'], name, canary))
+            table.append((grp['start'], '&' + name, grp['extent'], name, canary, 0))
             typed += 1
             continue
         block = 'swr_own_' + name
@@ -134,26 +156,28 @@ def write_owned(globals_h, sizes_txt, extents_txt, out_h, out_c, guarded=False):
         for a, sz, n, t in grp['names']:
             h.append('#undef %s' % n)
             h.append('#define %s (*(%s)(%s + 0x%x))' % (n, t, block, a - grp['start']))
-        table.append((grp['start'], block, grp['extent'], name, canary))
+        table.append((grp['start'], block, grp['extent'], name, canary, 0))
     h += ['', '#ifdef __cplusplus', '}', '#endif', '', '#endif']
     c.append('')
     c.append('unsigned char* swr_owned_ptr[%d];' % len(groups))
     c.append('const int standalone_owned_guarded = %d;' % (1 if guarded else 0))
     c.append('StandaloneOwnedGlobal standalone_owned_globals[] = {')
-    for start, ptr, extent, name, canary in table:
-        c.append('    {0x%08x, (void*)%s, 0x%x, "%s", (unsigned char*)%s},' % (start, ptr, extent, name, canary))
+    for start, ptr, extent, name, canary, conv in table:
+        c.append('    {0x%08x, (void*)%s, 0x%x, "%s", (unsigned char*)%s, %d},' % (start, ptr, extent, name, canary, conv))
     c.append('};')
     c.append('const int standalone_owned_global_count = %d;' % len(table))
     c.append('const int standalone_owned_canary_size = %d;' % CANARY)
     open(out_h, 'w', encoding='ascii').write('\n'.join(h) + '\n')
     open(out_c, 'w', encoding='ascii').write('\n'.join(c) + '\n')
     named = sum(len(grp['names']) for grp in groups)
-    print('%d storage groups for %d named globals (%d plain typed variables) of %d' % (len(groups), named, typed, len(g)))
+    print('%d storage groups for %d named globals (%d plain typed variables, %d with C initial values) of %d'
+          % (len(groups), named, typed, sum(t[5] for t in table), len(g)))
 
 
 if __name__ == '__main__':
     if sys.argv[1] == 'sizes':
         write_sizes(sys.argv[2], sys.argv[3])
     else:
-        write_owned(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6],
-                    len(sys.argv) > 7 and sys.argv[7] == 'guarded')
+        args = sys.argv[7:]
+        data_dir = next((a[len('data='):] for a in args if a.startswith('data=')), None)
+        write_owned(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6], 'guarded' in args, data_dir)
