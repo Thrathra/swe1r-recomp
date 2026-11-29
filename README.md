@@ -4,25 +4,25 @@ Star Wars Episode I: Racer (PC, 1999) rebuilt from its reverse-engineered source
 Windows executable, `swe1r_standalone.exe`. No retail code runs: every function is compiled from
 `src/`, the reimplementation maintained in [SW_RACER_RE](https://github.com/tim-tim707/SW_RACER_RE).
 
-The game's data sections (`.rdata` / `.data`) and assets are **not** included. At startup the
-loader reads them from your own copy of `SWEP1RCR.EXE`, so you need an installed copy of the game.
+The game's initial data (the retail EXE's `.rdata` / `.data`) is C source too, in `src/data/`.
+Assets are **not** included: run it from an installed copy of the game, which provides `data/`
+and the DLLs it loads (Smush, IFORCE2, A3D). `SWEP1RCR.EXE` itself is not needed.
 
 ## How it works
 
 - `src/` holds the game code, one body per retail function, each tagged with its retail address.
-- `standalone/standalone_main.c` loads `SWEP1RCR.EXE` from the working directory, copies its
-  data into storage this EXE owns (every named global is a real variable, see
-  `standalone/tools/gen_owned_globals.py`), and relocates the pointers inside that data
-  (`standalone/data_relocs.c`, from `standalone/tools/gen_data_relocs.py`). Code pointers stored
-  in data are redirected to our bodies.
-- Nothing is mapped at a retail address; the EXE is built with ASLR.
-- `src/data/*.c` holds retail globals' initial values as C (`SWR_DATA(name)` marks each one),
-  converted from the EXE by `standalone/tools/gen_data_c.py`. The loader neither copies nor
-  relocates these; at startup it checks each one against what the EXE would have given it and
-  logs any `data mismatch` in `standalone.log`. A global followed by unnamed bytes, or several
-  overlapping names, is one packed struct (`SWR_BLOCK(swr_own_<name>)`) whose unnamed bytes are
-  `DAT_<address>` members. Still from the EXE: the import address table and the block holding
-  it, `swrSound_recentSfxRing`, and the unnamed start of `.rdata`.
+- `src/data/*.c` holds every retail global's initial value, converted from the EXE by
+  `standalone/tools/gen_data_c.py` (types from the compiler's DWARF, values from the EXE).
+  A global with storage of its own is `SWR_DATA(name)`; a global followed by unnamed bytes, or
+  several overlapping names, is one packed struct `SWR_BLOCK(swr_own_<name>)` whose unnamed bytes
+  are `DAT_<address>` members. Pointers are written as the globals, functions and strings they
+  point at. `src/data/imports_data.c` lists retail's imports; the loader resolves them at startup.
+- Every named global is a real variable (`standalone/tools/gen_owned_globals.py`); nothing sits at
+  a retail address, and the EXE is built with ASLR.
+- `SWR_STANDALONE_VERIFY_DATA=1` makes the loader also read `SWEP1RCR.EXE` from the working
+  directory and check every global in `src/data` against it (copied, pointers relocated, code
+  pointers moved to our bodies); `standalone.log` then reports `N checked, 0 differ`, or each
+  `data mismatch`.
 - `standalone/standalone_crt.c` serves the C runtime the game imported; `standalone_compat.c`
   and `standalone_ddraw.c` cover the DirectInput data formats and DirectDraw loading.
 
@@ -51,7 +51,7 @@ python standalone/tools/gen_data_c.py <path to SWEP1RCR.EXE> build src/data
 
 ## Run
 
-Start `build/swe1r_standalone.exe` with the game directory (the folder that holds
-`SWEP1RCR.EXE`) as the working directory. It writes `standalone.log` there.
+Start `build/swe1r_standalone.exe` with the game directory (the folder that holds `data/`) as
+the working directory. It writes `standalone.log` there.
 
 Selecting a profile writes save files under `data/player` and `data/config`, as the retail game does.

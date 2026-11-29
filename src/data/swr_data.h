@@ -14,4 +14,16 @@
 
 #include <stddef.h>
 
+// One import of the retail EXE (src/data/imports_data.c): the import address table slot it fills
+// (retail address), its DLL, and its symbol name, or its ordinal when name is NULL.
+typedef struct SwrImport {
+    unsigned int slot;
+    const char* dll;
+    const char* name;
+    unsigned short ordinal;
+} SwrImport;
+
+extern const SwrImport swr_imports[];
+extern const int swr_import_count;
+
 #endif

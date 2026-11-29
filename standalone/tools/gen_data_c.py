@@ -40,22 +40,58 @@ class Exe:
         pe = struct.unpack_from('<I', b, 0x3c)[0]
         optsz = struct.unpack_from('<H', b, pe + 20)[0]
         self.b = b
-        # Import address table: filled by the loader from DLL exports, so never C constants.
+        # Import address table: the standalone fills it from DLL exports at startup (swr_imports, see
+        # imports()), so its initial bytes are zero here.
         iat_rva, iat_size = struct.unpack_from('<II', b, pe + 24 + 96 + 12 * 8)
         self.iat = (0x400000 + iat_rva, 0x400000 + iat_rva + iat_size)
+        self.import_dir = struct.unpack_from('<I', b, pe + 24 + 96 + 1 * 8)[0]
         self.secs = []
         for i in range(struct.unpack_from('<H', b, pe + 6)[0]):
             o = pe + 24 + optsz + i * 40
             vsz, va, rsz, rp = struct.unpack_from('<IIII', b, o + 8)
             self.secs.append((0x400000 + va, vsz, rsz, rp))
 
-    def bytes(self, va, n):
+    def raw(self, va, n):
         out = bytearray(n)
         for sva, vsz, rsz, rp in self.secs:
             lo, hi = max(va, sva), min(va + n, sva + min(vsz, rsz))
             if lo < hi:
                 out[lo - va:hi - va] = self.b[rp + lo - sva:rp + hi - sva]
+        return out
+
+    def bytes(self, va, n):
+        out = self.raw(va, n)
+        lo, hi = max(va, self.iat[0]), min(va + n, self.iat[1])
+        if lo < hi:
+            out[lo - va:hi - va] = bytes(hi - lo)
         return bytes(out)
+
+    def cstr(self, va):
+        raw = self.raw(va, 256)
+        return raw[:raw.index(0)].decode('ascii')
+
+    def imports(self):
+        """[(IAT slot, dll, symbol name or None, ordinal)] in the EXE's import order."""
+        out = []
+        d = 0x400000 + self.import_dir
+        while True:
+            oft, _, _, name, ft = struct.unpack('<IIIII', self.raw(d, 20))
+            if not name:
+                return out
+            dll = self.cstr(0x400000 + name)
+            names = 0x400000 + (oft or ft)
+            slot = 0x400000 + ft
+            while True:
+                v = struct.unpack('<I', self.raw(names, 4))[0]
+                if not v:
+                    break
+                if v & 0x80000000:
+                    out.append((slot, dll, None, v & 0xffff))
+                else:
+                    out.append((slot, dll, self.cstr(0x400000 + v + 2), 0))
+                names += 4
+                slot += 4
+            d += 20
 
 
 # -------------------------------------------------------------------------------------------- DWARF
@@ -683,20 +719,42 @@ def convert_block(conv, types, ptr_types, start, extent, storage, names):
         if len(cluster) == 1:
             members.append((cluster[0][3], cluster[0][4]))
         else:
-            full = [c for c in cluster if c[0] == cs and c[0] + c[1] == cend]
-            raw_cluster = conv.exe.bytes(cs, cend - cs)
-            if not full and (any(raw_cluster) or conv.has_reloc(cs, cend - cs)):
-                raise Unconvertible('overlapping names with no member covering 0x%08x-0x%08x' % (cs, cend))
+            # The largest name carries the initial value; bytes of the overlap it does not reach
+            # (retail's 3-entry swrSound_recentSfxRing runs into the float table after it) are
+            # byte pads around it in the same anonymous struct.
+            lead = max(cluster, key=lambda c: (c[1], -c[0]))
+            pre, post = lead[0] - cs, cend - (lead[0] + lead[1])
+            inits = []
+            for lo, n in ((cs, pre), (lead[0] + lead[1], post)):
+                if n and conv.has_reloc(lo, n):
+                    raise Unconvertible('pointer in the overlap 0x%08x-0x%08x' % (cs, cend))
             parts = []
             for a, s, n, d, v in cluster:
-                if a == cs:
+                if n == lead[2]:
+                    if not pre and not post:
+                        parts.append('        %s;' % d)
+                        continue
+                    fields = []
+                    for lo, cnt, f in ((cs, pre, None), (lead[0] + lead[1], post, None)):
+                        if not cnt:
+                            continue
+                        raw = conv.exe.bytes(lo, cnt)
+                        fields.append((lo, 'unsigned char DAT_%08x[%d];' % (lo, cnt)))
+                        if any(raw):
+                            nz = max(k for k in range(cnt) if raw[k])
+                            inits.append(('DAT_%08x' % lo, conv.layout(['0x%02x' % x for x in raw[:nz + 1]], 1)))
+                    body_fields = [f for lo, f in fields if lo < lead[0]] + ['%s;' % d] + [f for lo, f in fields if lo > lead[0]]
+                    parts.append('        struct __attribute__((packed)) { %s };' % ' '.join(body_fields))
+                elif a == cs:
                     parts.append('        %s;' % d)
                 else:
                     parts.append('        struct __attribute__((packed)) { unsigned char _at_%s[0x%x]; %s; };' % (n, a - cs, d))
             body = 'union __attribute__((packed)) {\n' + '\n'.join(parts) + '\n    }'
             members.append((body, None))
-            if full and full[0][4] is not None:
-                members.append((None, (full[0][2], full[0][4])))
+            if lead[4] is not None:
+                members.append((None, (lead[2], lead[4])))
+            for init in inits:
+                members.append((None, init))
         pos = max(pos, cend)
         i = j
     if pos < start + extent:
@@ -789,8 +847,6 @@ def main():
         if only and not any(only.search(n[2]) for n in names):
             continue
         try:
-            if start < exe.iat[1] and start + extent > exe.iat[0]:
-                raise Unconvertible('holds import address table slots')
             text = convert_block(conv, types, ptr_types, start, extent, storage, names)
         except Unconvertible as e:
             conv.current_block = None
@@ -807,8 +863,6 @@ def main():
         try:
             if die is None:
                 raise Unconvertible('no type')
-            if addr < exe.iat[1] and addr + size > exe.iat[0]:
-                raise Unconvertible('import address table slot')
             v = conv.value(die, addr, 0)
         except Unconvertible as e:
             skipped.append('%-40s 0x%08x %s' % (name, addr, e))
@@ -830,6 +884,13 @@ def main():
                 '// SWR_DATA(name) marks a global defined here; the standalone loader leaves it alone.',
                 '#include "swr_data.h"', ''] + includes + [''] + defs
         open(os.path.join(out_dir, mod + '_data.c'), 'w', encoding='ascii', newline='\n').write('\n'.join(body))
+    imp = ['// Imports of SWEP1RCR.EXE (standalone/tools/gen_data_c.py): the standalone loads each DLL and',
+           '// writes each symbol into its import address table slot at startup, in this order.',
+           '#include "swr_data.h"', '', 'const SwrImport swr_imports[] = {']
+    for slot, dll, name, ordinal in exe.imports():
+        imp.append('    {0x%08x, "%s", %s, %d},' % (slot, dll, '"%s"' % name if name else 'NULL', ordinal))
+    imp += ['};', 'const int swr_import_count = sizeof(swr_imports) / sizeof(swr_imports[0]);', '']
+    open(os.path.join(out_dir, 'imports_data.c'), 'w', encoding='ascii', newline='\n').write('\n'.join(imp))
     open(os.path.join(build_dir, 'data_skipped.txt'), 'w').write('\n'.join(skipped) + '\n')
     print('%d string literals' % conv.literals)
     print('%d blocks converted' % nblocks)

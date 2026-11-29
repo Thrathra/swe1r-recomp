@@ -398,6 +398,55 @@ static void relaunch_with_reserved_range(void)
     ExitProcess(code);
 }
 
+// dinput.lib's standard data formats were linked into retail .text (stdControl_df* in globals.h).
+static void install_dinput_formats(void)
+{
+    memcpy(SWR_GLOBAL_PTR(0x0049e690), &c_dfDIKeyboard, sizeof(DIDATAFORMAT));
+    memcpy(SWR_GLOBAL_PTR(0x0049e720), &c_dfDIMouse, sizeof(DIDATAFORMAT));
+    memcpy(SWR_GLOBAL_PTR(0x0049d670), &c_dfDIJoystick, sizeof(DIDATAFORMAT));
+}
+
+#ifdef SWR_GLOBALS_OWNED
+#include "data/swr_data.h"
+
+// Fills the import address table from src/data/imports_data.c, as the Windows loader did for
+// retail: each DLL in retail's order, each symbol into its slot.
+static void resolve_own_imports(void)
+{
+    const char* dll = NULL;
+    HMODULE mod = NULL;
+    int unresolved = 0;
+    for (int i = 0; i < swr_import_count; i++) {
+        const SwrImport* imp = &swr_imports[i];
+        if (!dll || strcmp(dll, imp->dll)) {
+            dll = imp->dll;
+            mod = LoadLibraryA(dll);
+            fprintf(standalone_log, "import %-14s -> %p\n", dll, (void*)mod);
+        }
+        FARPROC fn = mod ? GetProcAddress(mod, imp->name ? imp->name : (LPCSTR)(uintptr_t)imp->ordinal) : NULL;
+        if (!fn && unresolved++ < 16)
+            fprintf(standalone_log, "  unresolved %s!%s #%u\n", dll, imp->name ? imp->name : "", imp->ordinal);
+        *(uint32_t*)SWR_GLOBAL_PTR(imp->slot) = (uint32_t)fn;
+    }
+}
+
+// Whether anything still has to come from SWEP1RCR.EXE: a global without a C definition, or the
+// optional check of src/data against it (SWR_STANDALONE_VERIFY_DATA=1).
+static int need_retail_exe(void)
+{
+    if (standalone_code_range_mapped() || GetEnvironmentVariableA("SWR_STANDALONE_VERIFY_DATA", NULL, 0))
+        return 1;
+    for (int i = 0; i < standalone_owned_global_count; i++) {
+        const StandaloneOwnedGlobal* g = &standalone_owned_globals[i];
+        if (g->retail >= SWR_DATA_LO && !g->converted) {
+            fprintf(standalone_log, "%s has no C definition: reading SWEP1RCR.EXE\n", g->name);
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
+
 static void map_retail(void)
 {
     char exe[MAX_PATH];
@@ -477,10 +526,7 @@ static void map_retail(void)
         fprintf(standalone_log, "section %-8s 0x%08lx +0x%06lx\n", name, (unsigned long)(RETAIL_BASE + s->VirtualAddress),
                 (unsigned long)s->Misc.VirtualSize);
     }
-    // dinput.lib's standard data formats were linked into retail .text (stdControl_df* in globals.h).
-    memcpy(SWR_GLOBAL_PTR(0x0049e690), &c_dfDIKeyboard, sizeof(DIDATAFORMAT));
-    memcpy(SWR_GLOBAL_PTR(0x0049e720), &c_dfDIMouse, sizeof(DIDATAFORMAT));
-    memcpy(SWR_GLOBAL_PTR(0x0049d670), &c_dfDIJoystick, sizeof(DIDATAFORMAT));
+    install_dinput_formats();
     resolve_imports(nt);
     // After the imports: some named globals are import slots.
 #ifdef SWR_DATA_RELOC
@@ -735,6 +781,10 @@ static int same_c_string(const char* a, const char* b)
 int standalone_verify_converted_data(void)
 {
     int checked = 0, bad = 0, literals = 0;
+    if (!converted_expected) {
+        fprintf(standalone_log, "src/data: not checked (SWR_STANDALONE_VERIFY_DATA=1 checks it against SWEP1RCR.EXE)\n");
+        return 0;
+    }
     for (int i = 0; i < standalone_owned_global_count; i++) {
         const StandaloneOwnedGlobal* g = &standalone_owned_globals[i];
         if (!g->converted || !converted_expected || !converted_expected[i])
@@ -798,7 +848,18 @@ __attribute__((constructor(101))) static void standalone_init(void)
     GetCurrentDirectoryA(MAX_PATH, cwd);
     SetDllDirectoryA(cwd);
 
+#ifdef SWR_GLOBALS_OWNED
+    // Every global's initial value is C source (src/data); the EXE is read only to check them.
+    if (need_retail_exe()) {
+        map_retail();
+    } else {
+        fprintf(standalone_log, "SWEP1RCR.EXE not read: all data from src/data\n");
+        install_dinput_formats();
+    }
+    resolve_own_imports();
+#else
     map_retail();
+#endif
     standalone_install_bodies();
     relocate_code_pointers();
 #ifdef SWR_GLOBALS_OWNED

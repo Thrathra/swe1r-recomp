@@ -805,6 +805,33 @@ _Static_assert(sizeof(struct swr_own_swrSound_spatialMaxDist) == 0x80, "swr_own_
 _Static_assert(offsetof(struct swr_own_swrSound_spatialMaxDist, swrSound_spatialMaxDist) == 0x0, "swrSound_spatialMaxDist");
 #pragma pop_macro("swrSound_spatialMaxDist")
 
+// 0x004b85e0, 0xe8 bytes
+#pragma push_macro("swrSound_recentSfxRing")
+#undef swrSound_recentSfxRing
+#pragma push_macro("swrSound_cat2CooldownSource")
+#undef swrSound_cat2CooldownSource
+struct __attribute__((packed)) swr_own_swrSound_recentSfxRing {
+    union __attribute__((packed)) {
+        int16_t swrSound_recentSfxRing[3];
+        struct __attribute__((packed)) { unsigned char DAT_004b85e0[4]; float swrSound_cat2CooldownSource[57]; };
+    };
+} SWR_BLOCK(swr_own_swrSound_recentSfxRing) __attribute__((aligned(16))) = {
+    .swrSound_cat2CooldownSource = {
+        9.1834e-41f, 9.186f, 3.21f, 2.888f, 2.612f, 2.136f, 2.572f, 3.663f, 4.452f, 4.116f, 1.309f,
+        0.935f, 2.752f, 2.47f, 2.473f, 7.7f, 0.958f, 1.402f, 1.843f, 4.554f, 4.618f, 0.726f,
+        2.081f, 1.895f, 5.811f, 6.467f, 4.931f, 5.341f, 5.19f, 5.802f, 4.122f, 4.725f, 6.325f,
+        4.168f, 3.406f, 1.794f, 2.377f, 2.177f, 4.023f, 1.649f, 3.825f, 1.579f, 4.165f, 5.195f,
+        7.221f, 1.683f, 1.8f, 2.113f, 10.086f, 5.805f, 3.439f, 1.98f, 4.27f, 4.87f, 1.196f, 1.678f,
+        2.148f,
+    },
+    .DAT_004b85e0 = {0xff, 0xff, 0xff, 0xff},
+};
+_Static_assert(sizeof(struct swr_own_swrSound_recentSfxRing) == 0xe8, "swr_own_swrSound_recentSfxRing size");
+_Static_assert(offsetof(struct swr_own_swrSound_recentSfxRing, swrSound_recentSfxRing) == 0x0, "swrSound_recentSfxRing");
+_Static_assert(offsetof(struct swr_own_swrSound_recentSfxRing, swrSound_cat2CooldownSource) == 0x4, "swrSound_cat2CooldownSource");
+#pragma pop_macro("swrSound_cat2CooldownSource")
+#pragma pop_macro("swrSound_recentSfxRing")
+
 // 0x004b8748, 0x8 bytes
 #pragma push_macro("swrSound_currentMusicId")
 #undef swrSound_currentMusicId

@@ -148,7 +148,7 @@ _Static_assert(offsetof(struct swr_own_swr_sceneModels, swrPlanetHoloModelNodes)
 #undef rdVector3_unk2
 struct __attribute__((packed)) swr_own_swr_sceneAnimations {
     union __attribute__((packed)) {
-        swrModel_Animation**swr_sceneAnimations[300];
+        struct __attribute__((packed)) { swrModel_Animation**swr_sceneAnimations[300]; unsigned char DAT_00e2b450[48]; };
         struct __attribute__((packed)) { unsigned char _at_tr_rot3[0x260]; swrTranslationRotation tr_rot3; };
         struct __attribute__((packed)) { unsigned char _at_uiUpgradeInfos[0x280]; swrUIUpgradeInfo uiUpgradeInfos[8]; };
         struct __attribute__((packed)) { unsigned char _at_swrObjHang_holoCameraMatrixStart[0x440]; rdMatrix44 swrObjHang_holoCameraMatrixStart; };

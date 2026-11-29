@@ -1602,7 +1602,7 @@ _Static_assert(offsetof(struct swr_own_uiUpgradeInfos2, uiUpgradeInfos2) == 0x0,
 struct __attribute__((packed)) swr_own_swrTextEntries1Colors {
     union __attribute__((packed)) {
         char swrTextEntries1Colors[128][4];
-        struct __attribute__((packed)) { unsigned char _at_swrTextEntries1ClipRect[0x1f0]; int swrTextEntries1ClipRect[128][4]; };
+        struct __attribute__((packed)) { unsigned char DAT_00e2b480[496]; int swrTextEntries1ClipRect[128][4]; };
     };
     unsigned char DAT_00e2be70[0xc];
 } SWR_BLOCK(swr_own_swrTextEntries1Colors) __attribute__((aligned(16)));
@@ -1723,7 +1723,7 @@ _Static_assert(offsetof(struct swr_own_inRaceLocalPlayerInputBitset2, inRaceLoca
 #undef swrRace_upgradePrice
 struct __attribute__((packed)) swr_own_swrPlanetTable {
     union __attribute__((packed)) {
-        swrPlanetInfo swrPlanetTable[8];
+        struct __attribute__((packed)) { swrPlanetInfo swrPlanetTable[8]; unsigned char DAT_00e99220[28]; };
         struct __attribute__((packed)) { unsigned char _at_Tatooine_textbuffer[0x1c]; char Tatooine_textbuffer[1][92]; };
         struct __attribute__((packed)) { unsigned char _at_AndoPrime_textbuffer[0x78]; char AndoPrime_textbuffer[92]; };
         struct __attribute__((packed)) { unsigned char _at_Aquilaris_textbuffer[0xd4]; char Aquilaris_textbuffer[92]; };
@@ -2569,6 +2569,194 @@ LECRECT SWR_DATA(tagRect);
 
 // 0x00ec876c
 float SWR_DATA(Deadzone);
+
+// 0x004ac060, 0x540 bytes
+#pragma push_macro("cifr_IFLoadProjectFile")
+#undef cifr_IFLoadProjectFile
+struct __attribute__((packed)) swr_own_cifr_IFLoadProjectFile {
+    cifr_IFLoadProjectFileFn cifr_IFLoadProjectFile;
+    unsigned char DAT_004ac064[560];
+    float DAT_004ac294[4];
+    unsigned char DAT_004ac2a4[8];
+    float DAT_004ac2ac;
+    unsigned int DAT_004ac2b0[2];
+    unsigned char DAT_004ac2b8[4];
+    float DAT_004ac2bc;
+    unsigned int DAT_004ac2c0;
+    float DAT_004ac2c4;
+    unsigned char DAT_004ac2c8[12];
+    float DAT_004ac2d4;
+    unsigned int DAT_004ac2d8[2];
+    float DAT_004ac2e0[3];
+    unsigned char DAT_004ac2ec[4];
+    unsigned int DAT_004ac2f0[2];
+    unsigned char DAT_004ac2f8[4];
+    unsigned int DAT_004ac2fc;
+    float DAT_004ac300;
+    unsigned char DAT_004ac304[8];
+    float DAT_004ac30c[2];
+    unsigned char DAT_004ac314[8];
+    float DAT_004ac31c;
+    unsigned char DAT_004ac320[4];
+    float DAT_004ac324[3];
+    unsigned char DAT_004ac330[4];
+    float DAT_004ac334;
+    unsigned int DAT_004ac338[5];
+    float DAT_004ac34c;
+    unsigned int DAT_004ac350;
+    float DAT_004ac354;
+    unsigned int DAT_004ac358;
+    float DAT_004ac35c[3];
+    unsigned char DAT_004ac368[4];
+    float DAT_004ac36c[3];
+    unsigned char DAT_004ac378[4];
+    float DAT_004ac37c[5];
+    unsigned char DAT_004ac390[4];
+    float DAT_004ac394[10];
+    unsigned char DAT_004ac3bc[12];
+    float DAT_004ac3c8[2];
+    unsigned char DAT_004ac3d0[4];
+    float DAT_004ac3d4[4];
+    unsigned int DAT_004ac3e4;
+    float DAT_004ac3e8[5];
+    unsigned char DAT_004ac3fc[8];
+    unsigned int DAT_004ac404;
+    unsigned char DAT_004ac408[4];
+    float DAT_004ac40c[2];
+    unsigned int DAT_004ac414;
+    float DAT_004ac418[3];
+    unsigned int DAT_004ac424[2];
+    float DAT_004ac42c[3];
+    unsigned char DAT_004ac438[4];
+    unsigned int DAT_004ac43c;
+    float DAT_004ac440;
+    unsigned char DAT_004ac444[4];
+    float DAT_004ac448;
+    unsigned char DAT_004ac44c[4];
+    float DAT_004ac450;
+    unsigned char DAT_004ac454[4];
+    unsigned int DAT_004ac458[4];
+    unsigned char DAT_004ac468[8];
+    float DAT_004ac470;
+    unsigned int DAT_004ac474;
+    float DAT_004ac478;
+    unsigned char DAT_004ac47c[4];
+    float DAT_004ac480[2];
+    unsigned char DAT_004ac488[4];
+    float DAT_004ac48c;
+    unsigned int DAT_004ac490;
+    float DAT_004ac494[5];
+    unsigned int DAT_004ac4a8;
+    float DAT_004ac4ac[17];
+    unsigned char DAT_004ac4f0[4];
+    float DAT_004ac4f4[7];
+    unsigned char DAT_004ac510[4];
+    float DAT_004ac514;
+    unsigned char DAT_004ac518[4];
+    float DAT_004ac51c;
+    unsigned char DAT_004ac520[4];
+    float DAT_004ac524[3];
+    unsigned int DAT_004ac530;
+    unsigned char DAT_004ac534[8];
+    float DAT_004ac53c;
+    unsigned char DAT_004ac540[4];
+    float DAT_004ac544;
+    unsigned int DAT_004ac548[2];
+    float DAT_004ac550[7];
+    unsigned char DAT_004ac56c[4];
+    unsigned int DAT_004ac570;
+    float DAT_004ac574[11];
+} SWR_BLOCK(swr_own_cifr_IFLoadProjectFile) __attribute__((aligned(16))) = {
+    .DAT_004ac294 = {2.1f, 0.5f, 5.0f, 1.8f},
+    .DAT_004ac2ac = 1.625f,
+    .DAT_004ac2b0 = {0x9999999a, 0x3fa99999},
+    .DAT_004ac2bc = 1.75f,
+    .DAT_004ac2c0 = 0x33333333,
+    .DAT_004ac2c4 = 1.8375f,
+    .DAT_004ac2d4 = -1.625f,
+    .DAT_004ac2d8 = {0x9999999a, 0xbfa99999},
+    .DAT_004ac2e0 = {100.0f, -1.0f, 50.0f},
+    .DAT_004ac2f0 = {0x9999999a, 0x3fc99999},
+    .DAT_004ac2fc = 0x40590000,
+    .DAT_004ac300 = 0.01f,
+    .DAT_004ac30c = {-1.0f, 1.0f},
+    .DAT_004ac31c = -1.875f,
+    .DAT_004ac324 = {1.875f, 100.0f, 1.7f},
+    .DAT_004ac334 = 1.75f,
+    .DAT_004ac338 = {0x9999999a, 0x3fb99999, 0x9999999a, 0x3fa99999, 0x3eaaaaab},
+    .DAT_004ac34c = 1.0f,
+    .DAT_004ac350 = 0x66666666,
+    .DAT_004ac354 = -1.8f,
+    .DAT_004ac358 = 0x3b808081,
+    .DAT_004ac35c = {-1000.0f, -2000.0f, 8000.0f},
+    .DAT_004ac36c = {100.0f, -20.0f, 0.5f},
+    .DAT_004ac37c = {1.0f, 100.0f, -1.0f, 0.6f, 0.8f},
+    .DAT_004ac394 = {6500.0f, -65535.0f, -1.0f, 1.0f, 150000.0f, 200000.0f, 50.0f, 0.1f, -500.0f, 500.0f},
+    .DAT_004ac3c8 = {100.0f, 2.1f},
+    .DAT_004ac3d4 = {-1.0f, 0.0004f, 20.0f, 30.0f},
+    .DAT_004ac3e4 = 0x30000000,
+    .DAT_004ac3e8 = {2.0f, -0.5f, 0.5f, 255.0f, 40.0f},
+    .DAT_004ac404 = 0x408f4000,
+    .DAT_004ac40c = {1.90625f, -156.0f},
+    .DAT_004ac414 = 0x3c888889,
+    .DAT_004ac418 = {60.0f, -0.005f, 100.0f},
+    .DAT_004ac424 = {0x38000100, 0x4f800000},
+    .DAT_004ac42c = {1.0f, 5.0f, 179.0f},
+    .DAT_004ac43c = 0x408f4000,
+    .DAT_004ac440 = 1.0f,
+    .DAT_004ac448 = 0.75f,
+    .DAT_004ac450 = 1.0f,
+    .DAT_004ac458 = {0xeb1c432d, 0x3f1a36e2, 0xeb1c432d, 0xbf1a36e2},
+    .DAT_004ac470 = -1.0f,
+    .DAT_004ac474 = 0x3b808081,
+    .DAT_004ac478 = 1.0f,
+    .DAT_004ac480 = {2.0f, 32767.0f},
+    .DAT_004ac48c = 1.875f,
+    .DAT_004ac490 = 0x47ae147b,
+    .DAT_004ac494 = {1.035f, 0.01f, 45.0f, -64.0f, -0.25f},
+    .DAT_004ac4a8 = 0x30000000,
+    .DAT_004ac4ac = {
+        -0.2f, -2.0f, 0.9f, 0.1f, 9.0f, 0.5f, 20.0f, -10.0f, 10.0f, -5.0f, 0.25f, 4.0f, 0.75f,
+        0.8f, 0.0625f, 240.0f, 20.0f,
+    },
+    .DAT_004ac4f4 = {10.0f, 1.0f, 180.0f, 360.0f, -180.0f, -360.0f, -1.0f},
+    .DAT_004ac514 = 3.0625f,
+    .DAT_004ac51c = -1.875f,
+    .DAT_004ac524 = {1.0f, -1.0f, 10.0f},
+    .DAT_004ac530 = 0x30000000,
+    .DAT_004ac53c = 1.625f,
+    .DAT_004ac544 = -1.8125f,
+    .DAT_004ac548 = {0xb851eb85, 0xc0c387fe},
+    .DAT_004ac550 = {255.0f, 55.0f, 250.0f, 50.0f, 170.0f, 160.0f, 0.5f},
+    .DAT_004ac570 = 0x47ae147b,
+    .DAT_004ac574 = {1.035f, -1.0f, 1.0f, 8.0f, -8.0f, -0.3f, 0.7f, 130.0f, 240.0f, 320.0f, 0.02f},
+};
+_Static_assert(sizeof(struct swr_own_cifr_IFLoadProjectFile) == 0x540, "swr_own_cifr_IFLoadProjectFile size");
+_Static_assert(offsetof(struct swr_own_cifr_IFLoadProjectFile, cifr_IFLoadProjectFile) == 0x0, "cifr_IFLoadProjectFile");
+#pragma pop_macro("cifr_IFLoadProjectFile")
+
+// 0x004d55d4, 0x82c bytes
+#pragma push_macro("cifr_deviceIsWheel")
+#undef cifr_deviceIsWheel
+struct __attribute__((packed)) swr_own_cifr_deviceIsWheel {
+    int cifr_deviceIsWheel;
+    unsigned char DAT_004d55d8[0x828];
+} SWR_BLOCK(swr_own_cifr_deviceIsWheel) __attribute__((aligned(16)));
+_Static_assert(sizeof(struct swr_own_cifr_deviceIsWheel) == 0x82c, "swr_own_cifr_deviceIsWheel size");
+_Static_assert(offsetof(struct swr_own_cifr_deviceIsWheel, cifr_deviceIsWheel) == 0x0, "cifr_deviceIsWheel");
+#pragma pop_macro("cifr_deviceIsWheel")
+
+// 0x004ac054
+cifr_IFReleaseProjectFn SWR_DATA(cifr_IFReleaseProject);
+
+// 0x004ac058
+cifr_IFReleaseEffectsFn SWR_DATA(cifr_IFReleaseEffects);
+
+// 0x004ac05c
+cifr_IFCreateEffectsFn SWR_DATA(cifr_IFCreateEffects);
+
+// 0x004d55d0
+void*SWR_DATA(cifr_device);
 
 // 0x004ac5a0, 0x58 bytes
 #pragma push_macro("lensFlare_screenCenterDistScale")
@@ -7991,20 +8179,6 @@ LPCSTR SWR_DATA(wuRegistry_lpSubKey);
 
 // 0x00dfaa44
 HKEY SWR_DATA(wuRegistry_hKey);
-
-// 0x004d55d4, 0x82c bytes
-#pragma push_macro("cifr_deviceIsWheel")
-#undef cifr_deviceIsWheel
-struct __attribute__((packed)) swr_own_cifr_deviceIsWheel {
-    int cifr_deviceIsWheel;
-    unsigned char DAT_004d55d8[0x828];
-} SWR_BLOCK(swr_own_cifr_deviceIsWheel) __attribute__((aligned(16)));
-_Static_assert(sizeof(struct swr_own_cifr_deviceIsWheel) == 0x82c, "swr_own_cifr_deviceIsWheel size");
-_Static_assert(offsetof(struct swr_own_cifr_deviceIsWheel, cifr_deviceIsWheel) == 0x0, "cifr_deviceIsWheel");
-#pragma pop_macro("cifr_deviceIsWheel")
-
-// 0x004d55d0
-void*SWR_DATA(cifr_device);
 
 // 0x004eb418, 0x34 bytes
 #pragma push_macro("swrSoundStream_entry")

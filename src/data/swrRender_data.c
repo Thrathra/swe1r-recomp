@@ -100,7 +100,7 @@
 #undef swrSprite_dirtyRects
 struct __attribute__((packed)) swr_own_swrRender_displayListArena {
     union __attribute__((packed)) {
-        char swrRender_displayListArena[160000];
+        struct __attribute__((packed)) { char swrRender_displayListArena[160000]; unsigned char DAT_00e22700[280]; };
         struct __attribute__((packed)) { unsigned char _at_swrPlayerHUD_viewportFog[0x270f4]; swrViewportFog swrPlayerHUD_viewportFog[4]; };
         struct __attribute__((packed)) { unsigned char _at_swrSprite_dirtyRects[0x27120]; short swrSprite_dirtyRects[124]; };
     };
