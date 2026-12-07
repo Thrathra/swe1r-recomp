@@ -669,6 +669,7 @@ void swrSprite_NewSprite(short id, swrSpriteTexture* tex)
         {
             swrSprite_SpriteCount = id_ + 1;
         }
+
         swrSprite_array[id_].x = 0;
         swrSprite_array[id_].y = 0;
         swrSprite_array[id_].width = 1.0;

@@ -756,14 +756,14 @@ int Window_CreateMainWindow(HINSTANCE hInstance, int unused, const char* window_
     wndClass.hIcon = LoadIconA(hInstance, "APPICON");
     if (wndClass.hIcon == NULL)
     {
-        wndClass.hIcon = LoadIconA(NULL, IDI_APPLICATION);
+        wndClass.hIcon = LoadIconA(NULL, MAKEINTRESOURCEA(IDI_APPLICATION));
     }
     wndClass.hIconSm = LoadIconA(hInstance, "APPICON");
     if (wndClass.hIconSm == NULL)
     {
-        wndClass.hIconSm = LoadIconA(NULL, IDI_APPLICATION);
+        wndClass.hIconSm = LoadIconA(NULL, MAKEINTRESOURCEA(IDI_APPLICATION));
     }
-    wndClass.hCursor = LoadCursorA(NULL, IDC_ARROW);
+    wndClass.hCursor = LoadCursorA(NULL, MAKEINTRESOURCEA(IDC_ARROW));
     wndClass.cbClsExtra = 0;
     wndClass.cbWndExtra = 0;
     wndClass.hbrBackground = (HBRUSH)GetStockObject(4);

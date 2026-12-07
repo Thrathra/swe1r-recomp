@@ -2410,26 +2410,30 @@ void swrObjHang_UpdateSplashScreen(swrObjHang* hang)
     }
 
     if (swrObjHang_fadeState == 0) {
-        if (swrObjHang_attractDemoTimer <= 0.0f) {
-            swrObjHang_attractDemoTimer = 30.0f;
-            hang->demo_mode = 2;
-            swrObjHang_fadeState = -1;
-        }
+        /* Port: disable attract/demo auto-exit on the menu */
+        swrObjHang_attractDemoTimer = 30.0f;
         swrSound_SetMusicFade(1);
     }
 
     page = swrUI_GetCurrentPage();
+    {
+        static int lastId = -999;
+        int id = page ? (int)page->id : -1;
+        if (id != lastId) { fprintf(stderr, "[hang] splash page id=%d\n", id); lastId = id; }
+    }
     // menu input bits 0x4 (held) / 0x80 (pressed) are unidentified
-    if (page->id == swrUI_WINDOW_SPLASH && (swrUI_localPlayersInputDownBitset[0] & 0x4) != 0 && (swrUI_localPlayersInputPressedBitset[0] & 0x80) != 0) {
+    if (page != NULL && page->id == swrUI_WINDOW_SPLASH && (swrUI_localPlayersInputDownBitset[0] & 0x4) != 0 && (swrUI_localPlayersInputPressedBitset[0] & 0x80) != 0) {
         hang->showDeveloperPhoto = hang->showDeveloperPhoto == 0;
         g_objHang2 = hang;
     }
 
     backdrop = hang->showDeveloperPhoto ? 0x4d : swrUISprite_greyedsplash_tga; // 0x4d = developer photo
-    if (page->id != swrUI_WINDOW_SPLASH)
-        backdrop = (page->id & 1) + swrUISprite_podhangar_backdrop_tga;
-    if (page->id == swrUI_WINDOW_HANGAR_SELECT_VEHICLE)
-        backdrop = swrUISprite_podhangar_backdrop_tga;
+    if (page != NULL) {
+        if (page->id != swrUI_WINDOW_SPLASH)
+            backdrop = (page->id & 1) + swrUISprite_podhangar_backdrop_tga;
+        if (page->id == swrUI_WINDOW_HANGAR_SELECT_VEHICLE)
+            backdrop = swrUISprite_podhangar_backdrop_tga;
+    }
     swrSprite_SetPos(backdrop, 0, 0);
     swrSprite_SetDim(backdrop, 0.5f, 1.0f);
     if (hang->showDeveloperPhoto)
@@ -2440,6 +2444,11 @@ void swrObjHang_UpdateSplashScreen(swrObjHang* hang)
     // faithful: overrides the 0.5 width set above
     swrSprite_SetDim(backdrop, 1.0f, 1.0f);
 
+    if (page == NULL) {
+        static int once = 0;
+        if (!once++) fprintf(stderr, "[hang] UpdateSplashScreen: current page is NULL\n");
+        return;
+    }
     starWarsItem = swrUI_GetById(page, 0x272a);
     swrUI_RunCallbacks2(starWarsItem, 0);
     racerItem = swrUI_GetById(page, 0x272b);

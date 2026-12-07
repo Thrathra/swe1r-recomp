@@ -1,6 +1,9 @@
 #include "std.h"
 
 #include <stdio.h>
+#include <string.h>
+#include <dirent.h>
+#include <sys/stat.h>
 #include "globals.h"
 
 #include <Platform/cstdlib.h>
@@ -15,10 +18,93 @@ int stdCalcBitPos(signed int val)
     return result;
 }
 
+static const char* std_norm_path(const char* path, char* buf, size_t bufsize)
+{
+    if (!path) return path;
+    const char* p = path;
+    if (p[0] == '.' && (p[1] == '\\' || p[1] == '/')) p += 2;
+    size_t j = 0;
+    for (size_t i = 0; p[i] && j + 1 < bufsize; i++) {
+        char c = p[i];
+        if (c == '\\') c = '/';
+        buf[j++] = c;
+    }
+    buf[j] = 0;
+    return buf;
+}
+
+static int std_file_exists(const char* path)
+{
+    struct stat st;
+    return stat(path, &st) == 0;
+}
+
+static const char* std_resolve_path(const char* path, char* buf, size_t bufsize)
+{
+    const char* p = std_norm_path(path, buf, bufsize);
+    if (std_file_exists(buf)) return buf;
+
+    /* case-insensitive component walk */
+    char tmp[1024];
+    size_t len = strlen(buf);
+    if (len >= sizeof(tmp)) return buf;
+    memcpy(tmp, buf, len+1);
+
+    char out[1024];
+    size_t outLen = 0;
+    out[0] = 0;
+    char* cursor = tmp;
+    if (tmp[0] == '/') { out[0] = '/'; out[1] = 0; outLen = 1; cursor++; }
+
+    while (*cursor) {
+        char* slash = strchr(cursor, '/');
+        if (slash) *slash = 0;
+        char dir[1024];
+        if (outLen == 0) strcpy(dir, ".");
+        else { memcpy(dir, out, outLen+1); if (outLen > 1 && dir[outLen-1]=='/') dir[outLen-1]=0; }
+        DIR* d = opendir(dir);
+        int found = 0;
+        if (d) {
+            struct dirent* de;
+            while ((de = readdir(d)) != NULL) {
+                if (strcasecmp(de->d_name, cursor) == 0) {
+                    size_t nlen = strlen(de->d_name);
+                    if (outLen + nlen + 2 < sizeof(out)) {
+                        memcpy(out+outLen, de->d_name, nlen);
+                        outLen += nlen;
+                        out[outLen] = 0;
+                        found = 1;
+                    }
+                    break;
+                }
+            }
+            closedir(d);
+        }
+        if (!found) {
+            /* append original and give up on rest */
+            size_t nlen = strlen(cursor);
+            if (outLen + nlen + 2 < sizeof(out)) { memcpy(out+outLen, cursor, nlen); outLen += nlen; out[outLen]=0; }
+            if (slash) {
+                out[outLen++] = '/'; out[outLen]=0;
+                size_t rest = strlen(slash+1);
+                if (outLen + rest + 1 < sizeof(out)) { memcpy(out+outLen, slash+1, rest+1); outLen += rest; }
+                break;
+            }
+        } else if (slash) {
+            out[outLen++] = '/'; out[outLen] = 0;
+        }
+        if (!slash) break;
+        cursor = slash + 1;
+    }
+    if (outLen < bufsize) { memcpy(buf, out, outLen+1); }
+    return buf;
+}
+
 // 0x0048c5f0
 FILE* stdFileOpen(const char* _Filename, const char* _Mode)
 {
-    return fopen(_Filename, _Mode);
+    char buf[1024];
+    return fopen(std_resolve_path(_Filename, buf, sizeof(buf)), _Mode);
 }
 
 // 0x0048c610

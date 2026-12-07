@@ -15,6 +15,9 @@
  */
 
 #include <stdio.h>
+#include <stdint.h>
+#include <stdarg.h>
+#include <time.h>
 
 // The game's heap by explicit name. A file whose HostServices member accesses (.free, .fseek, ...)
 // can't take the renaming macros below defines CSTDLIB_HEAP_ONLY before including this.

@@ -1,4 +1,5 @@
 #include "swrRace.h"
+#include "../Win95/std.h"
 
 #include "swrObj.h"
 #include "swrModel.h"
@@ -341,7 +342,7 @@ int swrRace_LoadProfile(char* playerName)
     failed = 0;
     sprintf(path, "%s%s", ".\\data\\player\\", playerName);
     stdFnames_ChangeExt(path, "sav");
-    stream = fopen(path, "rb");
+    stream = stdFileOpen(path, "rb");
     if (stream == NULL) {
         failed = 1;
     } else {
@@ -390,7 +391,7 @@ int swrRace_SaveProfile(char* playerName)
         return false;
     sprintf(path, "%s%s", ".\\data\\player\\", playerName);
     stdFnames_ChangeExt(path, "sav");
-    stream = fopen(path, "wb");
+    stream = stdFileOpen(path, "wb");
     if (stream == NULL)
         return false;
     wroteMagic = fwrite(&version, 1, 4, stream);
@@ -437,7 +438,7 @@ int swrRace_LoadGameData(void)
     version = 0;
     failed = 0;
     sprintf(path, "%s%s", ".\\data\\player\\", "tgfd.dat");
-    stream = fopen(path, "rb");
+    stream = stdFileOpen(path, "rb");
     if (stream == NULL) {
         failed = 1;
     } else {
@@ -473,7 +474,7 @@ int swrRace_SaveGameData(void)
     }
     stdFileUtil_MkDir(".\\data\\player\\");
     sprintf(path, "%s%s", ".\\data\\player\\", "tgfd.dat");
-    stream = fopen(path, "wb");
+    stream = stdFileOpen(path, "wb");
     if (stream == NULL)
         return false;
     wroteMagic = fwrite(&version, 1, 4, stream);

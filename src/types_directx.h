@@ -480,6 +480,7 @@ typedef struct _DDOVERLAYFX
 } DDOVERLAYFX, *LPDDOVERLAYFX;
 
 typedef HRESULT(__stdcall * LPDDENUMMODESCALLBACK)(LPDDSURFACEDESC, LPVOID);
+typedef HRESULT(__stdcall * LPDDENUMMODESCALLBACK2)(LPDDSURFACEDESC2, LPVOID);
 typedef HRESULT(__stdcall * LPDDENUMSURFACESCALLBACK2)(LPDIRECTDRAWSURFACE4, LPDDSURFACEDESC2, LPVOID);
 typedef HRESULT(__stdcall * LPDDENUMSURFACESCALLBACK)(LPDIRECTDRAWSURFACE, LPDDSURFACEDESC, LPVOID);
 
@@ -552,9 +553,9 @@ typedef struct IDirectDraw4Vtbl
     HRESULT(__stdcall * Compact)(IDirectDraw* This);
     HRESULT(__stdcall * CreateClipper)(IDirectDraw* This, DWORD dwFlags, LPDIRECTDRAWCLIPPER* lplpDDClipper, IUnknown* pUnkOuter);
     HRESULT(__stdcall * CreatePalette)(IDirectDraw* This, DWORD dwFlags, LPPALETTEENTRY lpColorTable, LPDIRECTDRAWPALETTE* lplpDDPalette, IUnknown* pUnkOuter);
-    HRESULT(__stdcall * CreateSurface)(IDirectDraw* This, LPDDSURFACEDESC lpDDSurfaceDesc, LPDIRECTDRAWSURFACE* lplpDDSurface, IUnknown* pUnkOuter);
+    HRESULT(__stdcall * CreateSurface)(IDirectDraw* This, LPDDSURFACEDESC2 lpDDSurfaceDesc, LPDIRECTDRAWSURFACE* lplpDDSurface, IUnknown* pUnkOuter);
     HRESULT(__stdcall * DuplicateSurface)(IDirectDraw* This, LPDIRECTDRAWSURFACE lpDDSurface, LPDIRECTDRAWSURFACE* lplpDupDDSurface);
-    HRESULT(__stdcall * EnumDisplayModes)(IDirectDraw* This, DWORD dwFlags, LPDDSURFACEDESC lpDDSurfaceDesc, LPVOID lpContext, LPDDENUMMODESCALLBACK lpEnumModesCallback);
+    HRESULT(__stdcall * EnumDisplayModes)(IDirectDraw* This, DWORD dwFlags, LPDDSURFACEDESC2 lpDDSurfaceDesc, LPVOID lpContext, LPDDENUMMODESCALLBACK2 lpEnumModesCallback);
     HRESULT(__stdcall * EnumSurfaces)(IDirectDraw* This, DWORD dwFlags, LPDDSURFACEDESC lpDDSD, LPVOID lpContext, LPDDENUMSURFACESCALLBACK lpEnumSurfacesCallback);
     HRESULT(__stdcall * FlipToGDISurface)(IDirectDraw* This);
     HRESULT(__stdcall * GetCaps)(IDirectDraw* This, LPDDCAPS lpDDDriverCaps, LPDDCAPS lpDDHELCaps); // 0x2c
@@ -567,7 +568,7 @@ typedef struct IDirectDraw4Vtbl
     HRESULT(__stdcall * Initialize)(IDirectDraw* This, GUID* lpGUID);
     HRESULT(__stdcall * RestoreDisplayMode)(IDirectDraw* This);
     HRESULT(__stdcall * SetCooperativeLevel)(IDirectDraw* This, HWND hWnd, DWORD dwFlags);
-    HRESULT(__stdcall * SetDisplayMode)(IDirectDraw* This, DWORD dwWidth, DWORD dwHeight, DWORD dwBPP);
+    HRESULT(__stdcall * SetDisplayMode)(IDirectDraw* This, DWORD dwWidth, DWORD dwHeight, DWORD dwBPP, DWORD dwRefreshRate, DWORD dwFlags);
     HRESULT(__stdcall * WaitForVerticalBlank)(IDirectDraw* This, DWORD dwFlags, HANDLE hEvent);
     /* added in v2 */
     HRESULT(__stdcall * GetAvailableVidMem)(IDirectDraw* This, LPDDSCAPS2 lpDDCaps, LPDWORD lpdwTotal, LPDWORD lpdwFree);
@@ -2055,6 +2056,11 @@ typedef struct IDirectPlay4Vtbl
     HRESULT(__stdcall * CancelPriority)(IDirectPlay4* This, DWORD, DWORD, DWORD);
 } IDirectPlay4Vtbl;
 
+#endif
+
+#ifndef INCLUDE_DX_HEADERS
+#include "Port/compat/dxdefs.h"
+#include "Port/compat/dxcom.h"
 #endif
 
 #endif // TYPES_DIRECTX_H

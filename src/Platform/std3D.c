@@ -1,4 +1,5 @@
 #include "std3D.h"
+#include <stdio.h>
 
 #include <macros.h>
 
@@ -527,6 +528,7 @@ void std3D_AddToTextureCache(tSystemTexture* pCacheTexture, StdColorFormatType f
 {
     IDirectDrawSurface4* surface = NULL;
     IDirect3DTexture2* texture = NULL;
+    fprintf(stderr, "[std3D] AddToTextureCache src=%p fmt=%d bColorKey=%d\n", (void*)pCacheTexture->pD3DSrcTexture, (int)format, (int)std3D_aTextureFormats[format].bColorKey);
 
     if (pCacheTexture->pD3DSrcTexture == NULL)
         goto error;
@@ -543,29 +545,29 @@ void std3D_AddToTextureCache(tSystemTexture* pCacheTexture, StdColorFormatType f
     while (err == DDERR_OUTOFVIDEOMEMORY && std3D_PurgeTextureCache(pCacheTexture->textureSize))
         err = IDirectDraw_CreateSurface(std3D_pDirectDraw, &surface_desc, &surface, 0);
 
-    if (err != S_OK)
-        goto error;
+    if (err != S_OK) { fprintf(stderr,"[std3D] cache CreateSurface failed err=%x\n",(unsigned)err); goto error; }
 
     if (std3D_aTextureFormats[format].bColorKey)
         IDirectDrawSurface4_SetColorKey(surface, DDCKEY_SRCBLT, std3D_aTextureFormats[format].pColorKey);
 
     if (IDirectDrawSurface4_QueryInterface(surface, &IID_IDirect3DTexture2, (void**)&texture) != S_OK)
-        goto error;
+    { fprintf(stderr,"[std3D] cache QI texture failed\n"); goto error; }
 
     err = IDirect3DTexture2_Load(texture, pCacheTexture->pD3DSrcTexture);
     while (err == DDERR_OUTOFVIDEOMEMORY && std3D_PurgeTextureCache(pCacheTexture->textureSize))
         err = IDirect3DTexture2_Load(texture, pCacheTexture->pD3DSrcTexture);
 
-    if (err != S_OK)
-        goto error;
+    if (err != S_OK) { fprintf(stderr,"[std3D] cache Load failed err=%x\n",(unsigned)err); goto error; }
 
     pCacheTexture->pD3DCachedTex = texture;
     IDirectDrawSurface4_Release(surface);
     pCacheTexture->frameNum = std3D_frameCount;
     std3D_AddTextureToCacheList(pCacheTexture);
+    fprintf(stderr,"[std3D] cache ok tex=%p\n",(void*)texture);
     return;
 
 error:
+    if (texture) IDirect3DTexture2_Release(texture);
     if (surface)
         IDirectDrawSurface4_Release(surface);
     if (texture)

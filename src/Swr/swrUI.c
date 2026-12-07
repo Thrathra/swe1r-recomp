@@ -8,6 +8,7 @@
 #include "swrSprite.h"
 #include "swrText.h"
 #include "swrConfig.h"
+#include <Platform/stdControl.h>
 #include "swrSound.h"
 #include "swr.h"
 #include "engine_config.h"
@@ -321,6 +322,7 @@ swrUI_unk* swrUI_GetCurrentPage(void)
 // 0x00411820
 void swrUI_PushMenuPage(int pageId)
 {
+    fprintf(stderr, "[ui] PushMenuPage id=%d (0x%x) depth=%d\n", pageId, pageId, swrUI_pageStackDepth);
     swrUI_unk* ui = NULL;
     if (pageId != 0)
         ui = swrUI_GetById(NULL, pageId);
@@ -346,6 +348,7 @@ void swrUI_PushMenuPage(int pageId)
 // 0x004118b0
 void swrUI_PopMenuPage(void)
 {
+    fprintf(stderr, "[ui] PopMenuPage depth=%d cur=%p\n", swrUI_pageStackDepth, (void*)(&swrUI_pageStack)[swrUI_pageStackDepth]);
     if ((swrUI_unk*)(&swrUI_pageStack)[swrUI_pageStackDepth] != NULL)
         swrUI_RunCallbacks((swrUI_unk*)(&swrUI_pageStack)[swrUI_pageStackDepth], 0x47, swrUI_pageStackDepth, 0);
     swrUI_prevPage = (swrUI_unk*)(&swrUI_pageStack)[swrUI_pageStackDepth];
@@ -1813,6 +1816,8 @@ void swrUI_ProcessMouse(void)
         return;
     }
     if (swrUI_refocusPending != 0) {
+        swrUI_SetUI4(NULL);
+        swrUI_SetUI5(NULL);
         swrUI_FocusElement(swrUI_pageInitialFocus, 1);
         swrUI_refocusPending = 0;
     }
@@ -1828,7 +1833,7 @@ void swrUI_ProcessMouse(void)
         // faithful: a disabled element under the cursor also skips swrUI_ProcessPendingClose
         if (hit != NULL && (hit->flags & swrUI_DISABLED))
             return;
-        if (hit != swrUI_GetUI4()) {
+        if ((swrUI_inputChangeFlags & swrUI_INPUT_CURSOR_MOVED) && hit != swrUI_GetUI4()) {
             swrUI_SetUI4(hit);
             if (swrUI_textEntryActive == 0)
                 swrUI_SetFocusedElement(hit);
@@ -1867,6 +1872,7 @@ void swrUI_ProcessMouse(void)
         }
         if (swrUI_inputChangeFlags & swrUI_INPUT_AXIS_MOVED) {
             swrUI_ResetAttractDemoTimer();
+            swrUI_SetUI4(NULL); /* keyboard/axis nav disables mouse hover visual */
             swrUI_ProcessNavAxis();
         }
     }
@@ -1880,6 +1886,8 @@ int swrUI_HandleKeyEvent(int virtual_key_code, int pressed)
         return 0;
 
     swrUI_ResetAttractDemoTimer();
+    if (pressed != 0)
+        swrUI_SetUI4(NULL); /* keyboard input disables mouse hover visual */
     if (swrUI_focusedElement != NULL)
         return swrUI_RunCallbacks(swrUI_focusedElement, pressed != 0 ? swrUI_MSG_KEY_DOWN : swrUI_MSG_KEY_UP, virtual_key_code, 0);
     if (pressed != 0)
@@ -2214,6 +2222,16 @@ int swrUI_ButtonProc(swrUI_unk* ui, unsigned int msg, void* param, int param2)
             return swrUI_DefaultElementProc(ui, msg, param, param2);
         }
         break;
+    case swrUI_MSG_KEY_DOWN:
+        if ((int)(uintptr_t)param == 0x0D /* VK_RETURN */ || (int)(uintptr_t)param == 0x20 /* VK_SPACE */) {
+            swrUI_SetHighlightState(1, ui, 0, 1, 1);
+            swrSound_PlayUISound(0x54);
+            /* prevent poll-edge path from also activating this same press */
+            swrControl_acceptPressedEdge = 0;
+            swrControl_acceptHeldPrev = 1;
+            return 1;
+        }
+        return swrUI_DefaultElementProc(ui, msg, param, param2);
     case swrUI_MSG_UPDATE:
         rect[0] = ui->x;
         rect[1] = ui->y;
@@ -5537,9 +5555,15 @@ void swrUI_DrawWrappedText(swrUI_unk* ui, char* text, int flag)
     char* cursor;
     char* lastSpace;
 
+    char buf[512];
+    if (text == NULL) return;
     len = strlen(text);
     if (len == 0)
         return;
+    if (len >= sizeof(buf)) len = sizeof(buf) - 1;
+    memcpy(buf, text, len);
+    buf[len] = '\0';
+    text = buf;
 
     avgCharWidth = (unsigned int)swrText_GetStringWidth(text, swrText_fontsByIndex[ui->font_index]) / len;
     swrText_GetStringHeight(text, swrText_fontsByIndex[ui->font_index]);

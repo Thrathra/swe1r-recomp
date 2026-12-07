@@ -42,7 +42,9 @@ add_custom_target(generate_global_h ALL DEPENDS global_touch.stamp)
 
 add_library(swe1r_globals INTERFACE)
 target_include_directories(swe1r_globals INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_definitions(swe1r_globals INTERFACE INCLUDE_DX_HEADERS=1)
+if(NOT SWR_PORT_LINUX)
+    target_compile_definitions(swe1r_globals INTERFACE INCLUDE_DX_HEADERS=1)
+endif()
 
 file(GLOB SOURCES
     src/main.c
@@ -101,6 +103,11 @@ add_executable(swr_global_sizes ${OWNED_SIZES_C})
 add_dependencies(swr_global_sizes generate_global_h)
 target_link_libraries(swr_global_sizes PRIVATE swe1r_globals)
 target_include_directories(swr_global_sizes PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/generated)
+if(SWR_PORT_LINUX)
+    target_include_directories(swr_global_sizes PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/Port/compat ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vulkan/include)
+    target_compile_options(swr_global_sizes PRIVATE -m32 -fshort-wchar -march=pentiumpro -mfpmath=387)
+    target_link_options(swr_global_sizes PRIVATE -m32)
+endif()
 add_custom_command(OUTPUT ${OWNED_DIR}/globals_owned.h ${OWNED_DIR}/globals_owned.c
     COMMAND swr_global_sizes > ${OWNED_DIR}/global_sizes.txt
     COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/standalone/tools/gen_owned_globals.py owned
@@ -115,20 +122,62 @@ add_custom_target(generate_owned_globals DEPENDS ${OWNED_DIR}/globals_owned.h ${
 # Keeps each canary right after its block (see gen_owned_globals.py).
 set_source_files_properties(${OWNED_DIR}/globals_owned.c PROPERTIES COMPILE_OPTIONS "-fno-toplevel-reorder;-fno-common")
 
-file(GLOB STANDALONE_OWN standalone/*.c)
-add_executable(swe1r_standalone WIN32
-    ${SOURCES}
-    ${STANDALONE_OWN}
-    ${DATA_SOURCES}
-    ${OWNED_DIR}/globals_owned.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/hook_generated.c)
-add_dependencies(swe1r_standalone generate_global_h generate_hooks generate_owned_globals)
-target_include_directories(swe1r_standalone PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/generated
-    ${CMAKE_CURRENT_SOURCE_DIR}/standalone
-    ${OWNED_DIR})
-target_compile_definitions(swe1r_standalone PRIVATE GLFW_INCLUDE_NONE=1 SWR_STANDALONE=1 SWR_DATA_RELOC=1 SWR_GLOBALS_OWNED=1)
-target_link_libraries(swe1r_standalone PRIVATE swe1r_globals swr_memsafety winmm Comctl32 ole32 version dxguid dinput)
-# Nothing depends on a fixed address (no retail code or data range): plain ASLR.
-target_link_options(swe1r_standalone PRIVATE "-Wl,--dynamicbase" "-Wl,--stack,0x100000" "-static")
+option(SWR_PORT_LINUX "Build the Linux/SDL3/Vulkan port" OFF)
+
+if(SWR_PORT_LINUX)
+    # POSIX/Linux port: SDL3 window/input + fake DDraw/D3D backed by Vulkan.
+    set(PORT_SOURCES ${SOURCES})
+    list(REMOVE_ITEM PORT_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/main.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Platform/stdControl.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Platform/a3d.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Platform/cifr.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Platform/wuRegistry.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Win95/stdComm.c
+    )
+    file(GLOB PORT_OWN src/Port/port_*.c)
+    add_executable(swe1r_port
+        ${PORT_SOURCES}
+        ${PORT_OWN}
+        ${CMAKE_CURRENT_SOURCE_DIR}/standalone/data_relocs.c
+        ${DATA_SOURCES}
+        ${OWNED_DIR}/globals_owned.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/hook_generated.c)
+    add_dependencies(swe1r_port generate_global_h generate_hooks generate_owned_globals)
+    target_include_directories(swe1r_port PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/generated
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Port/compat
+        ${CMAKE_CURRENT_SOURCE_DIR}/standalone
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vulkan/include
+        ${OWNED_DIR})
+    target_compile_definitions(swe1r_port PRIVATE
+        GLFW_INCLUDE_NONE=1 SWR_STANDALONE=1 SWR_DATA_RELOC=1 SWR_GLOBALS_OWNED=1
+        _GNU_SOURCE)
+    target_compile_options(swe1r_port PRIVATE
+        -m32 -g -fshort-wchar -march=pentiumpro -mfpmath=387
+        -Wno-multichar -Werror=incompatible-pointer-types -Werror=implicit-function-declaration)
+    target_link_options(swe1r_port PRIVATE -m32)
+
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
+    target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 vulkan m dl pthread)
+else()
+    file(GLOB STANDALONE_OWN standalone/*.c)
+    add_executable(swe1r_standalone WIN32
+        ${SOURCES}
+        ${STANDALONE_OWN}
+        ${DATA_SOURCES}
+        ${OWNED_DIR}/globals_owned.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/generated/hook_generated.c)
+    add_dependencies(swe1r_standalone generate_global_h generate_hooks generate_owned_globals)
+    target_include_directories(swe1r_standalone PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/generated
+        ${CMAKE_CURRENT_SOURCE_DIR}/standalone
+        ${OWNED_DIR})
+    target_compile_definitions(swe1r_standalone PRIVATE GLFW_INCLUDE_NONE=1 SWR_STANDALONE=1 SWR_DATA_RELOC=1 SWR_GLOBALS_OWNED=1)
+    target_link_libraries(swe1r_standalone PRIVATE swe1r_globals swr_memsafety winmm Comctl32 ole32 version dxguid dinput)
+    # Nothing depends on a fixed address (no retail code or data range): plain ASLR.
+    target_link_options(swe1r_standalone PRIVATE "-Wl,--dynamicbase" "-Wl,--stack,0x100000" "-static")
+endif()

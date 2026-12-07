@@ -2,6 +2,7 @@
 #define STD_H
 
 #include <stdio.h>
+#include <wchar.h>
 
 #define stdCalcBitPos_ADDR (0x00484880)
 

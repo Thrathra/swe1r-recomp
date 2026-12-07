@@ -545,11 +545,27 @@ RETAIL_FP void swrControl_ProcessInputs(void)
 
     if (swrControl_uiInputActive != 0) {
         swrControl_mouseSuppressed = 0;
-        swrControl_cancelHeldPrev = 0;
-        swrControl_acceptHeldPrev = 0;
-        swrControl_acceptReleasedEdge = 0;
-        swrControl_cancelPressedEdge = 0;
-        swrControl_acceptPressedEdge = 0;
+        /* Port: keep accept/cancel edges alive so menus can be activated by keyboard.
+         * Original code suppressed them here, but SDL-port message/input path needs these. */
+        {
+            int accept = swrControl_PollAccept(-1);
+            int cancel = swrControl_PollCancel(-1);
+            if (cancel != 0 && accept != 0) accept = 0;
+            swrControl_acceptPressedEdge = (swrControl_acceptHeldPrev == 0 && accept != 0) ? 1 : 0;
+            swrControl_cancelPressedEdge = (swrControl_cancelHeldPrev == 0 && cancel != 0) ? 1 : 0;
+            swrControl_acceptReleasedEdge = 0;
+            swrControl_cancelReleasedEdge = 0;
+            swrControl_acceptHeldPrev = accept;
+            swrControl_cancelHeldPrev = cancel;
+            swrControl_acceptUpPrev = accept == 0;
+            swrControl_cancelUpPrev = cancel == 0;
+            /* menuAcceptPressedEdge excludes mouse (original behavior) */
+            {
+                int acceptNoMouse = swrControl_PollAccept(swrConfig_DEVICE_MOUSE);
+                swrControl_menuAcceptPressedEdge = (swrControl_menuAcceptHeldPrev == 0 && acceptNoMouse != 0) ? 1 : 0;
+                swrControl_menuAcceptHeldPrev = acceptNoMouse;
+            }
+        }
         return;
     }
 
@@ -2099,7 +2115,18 @@ unsigned char swrControl_CaptureBinding(int bAnalogCapture, swrConfig_DEVICE dev
 
         rdCache_AdvanceFrame();
         stdDisplay_FillMainSurface();
+#ifdef SWR_PORT_LINUX
+        /* swrControl_ReadControls() skips accept/cancel edges when uiInputActive is set;
+         * binding capture needs those edges. */
+        {
+            int savedUi = swrControl_uiInputActive;
+            swrControl_uiInputActive = 0;
+            swrControl_ProcessInputs();
+            swrControl_uiInputActive = savedUi;
+        }
+#else
         swrControl_ProcessInputs();
+#endif
         swrMain_RunFrame(0, 2);
         swrUI_RenderTree(NULL);
 
