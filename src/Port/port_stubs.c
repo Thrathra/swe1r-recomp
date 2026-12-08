@@ -47,28 +47,122 @@ BOOL GetComputerNameA(LPSTR lpBuffer, LPDWORD nSize)
     return 1;
 }
 
-BOOL CloseHandle(HANDLE hObject) { (void)hObject; return 1; }
+#include <pthread.h>
+
+#define PORT_MAGIC_EVENT  0x45564E54u /* EVNT */
+#define PORT_MAGIC_THREAD 0x54485244u /* THRD */
+
+typedef struct PortEvent {
+    uint32_t magic;
+    pthread_mutex_t m;
+    pthread_cond_t c;
+    int manual;
+    int signaled;
+} PortEvent;
+
+typedef struct PortThread {
+    uint32_t magic;
+    pthread_t t;
+    int started;
+} PortThread;
+
+BOOL CloseHandle(HANDLE hObject) {
+    if (!hObject) return 1;
+    /* best-effort: we don't know type; leak small objects is acceptable for port */
+    return 1;
+}
+
+BOOL SetEvent(HANDLE hEvent) {
+    PortEvent* e = (PortEvent*)hEvent;
+    if (!e || e->magic != PORT_MAGIC_EVENT) return 0;
+    pthread_mutex_lock(&e->m);
+    e->signaled = 1;
+    pthread_cond_broadcast(&e->c);
+    pthread_mutex_unlock(&e->m);
+    return 1;
+}
+
+BOOL ResetEvent(HANDLE hEvent) {
+    PortEvent* e = (PortEvent*)hEvent;
+    if (!e || e->magic != PORT_MAGIC_EVENT) return 0;
+    pthread_mutex_lock(&e->m);
+    e->signaled = 0;
+    pthread_mutex_unlock(&e->m);
+    return 1;
+}
 
 DWORD WaitForSingleObject(HANDLE hHandle, DWORD dwMilliseconds)
 {
-    (void)hHandle; (void)dwMilliseconds; return 0;
+    PortEvent* e = (PortEvent*)hHandle;
+    if (!e) return WAIT_FAILED;
+    if (e->magic != PORT_MAGIC_EVENT) return WAIT_OBJECT_0; /* unknown handle type (thread/file/etc) */
+    pthread_mutex_lock(&e->m);
+    if (dwMilliseconds == 0) {
+        int ok = e->signaled;
+        if (ok && !e->manual) e->signaled = 0;
+        pthread_mutex_unlock(&e->m);
+        return ok ? WAIT_OBJECT_0 : WAIT_TIMEOUT;
+    }
+    if (dwMilliseconds == INFINITE) {
+        while (!e->signaled) pthread_cond_wait(&e->c, &e->m);
+    } else {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_sec += dwMilliseconds / 1000;
+        ts.tv_nsec += (long)(dwMilliseconds % 1000) * 1000000L;
+        if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
+        while (!e->signaled) {
+            int rc = pthread_cond_timedwait(&e->c, &e->m, &ts);
+            if (rc != 0) break;
+        }
+    }
+    int ok = e->signaled;
+    if (ok && !e->manual) e->signaled = 0;
+    pthread_mutex_unlock(&e->m);
+    return ok ? WAIT_OBJECT_0 : WAIT_TIMEOUT;
 }
 
 HANDLE CreateEventA(LPSECURITY_ATTRIBUTES lpEventAttributes, BOOL bManualReset, BOOL bInitialState, LPCSTR lpName)
 {
-    (void)lpEventAttributes; (void)bManualReset; (void)bInitialState; (void)lpName;
-    return (HANDLE)(uintptr_t)1;
+    (void)lpEventAttributes; (void)lpName;
+    PortEvent* e = (PortEvent*)calloc(1, sizeof(PortEvent));
+    if (!e) return NULL;
+    e->magic = PORT_MAGIC_EVENT;
+    pthread_mutex_init(&e->m, NULL);
+    pthread_cond_init(&e->c, NULL);
+    e->manual = bManualReset ? 1 : 0;
+    e->signaled = bInitialState ? 1 : 0;
+    return (HANDLE)e;
+}
+
+static void* port_thread_start(void* arg) {
+    struct { LPTHREAD_START_ROUTINE fn; void* param; } *p = arg;
+    LPTHREAD_START_ROUTINE fn = p->fn;
+    void* param = p->param;
+    free(p);
+    if (fn) fn(param);
+    return NULL;
 }
 
 HANDLE CreateThread(LPSECURITY_ATTRIBUTES lpThreadAttributes, SIZE_T dwStackSize, LPTHREAD_START_ROUTINE lpStartAddress, LPVOID lpParameter, DWORD dwCreationFlags, LPDWORD lpThreadId)
 {
-    (void)lpThreadAttributes; (void)dwStackSize; (void)lpStartAddress; (void)lpParameter; (void)dwCreationFlags;
+    (void)lpThreadAttributes; (void)dwStackSize; (void)dwCreationFlags;
     if (lpThreadId) *lpThreadId = 1;
-    /* Not actually spawning threads for now; only used for joystick force feedback thread. */
-    return (HANDLE)(uintptr_t)1;
+    PortThread* t = (PortThread*)calloc(1, sizeof(PortThread));
+    if (!t) return NULL;
+    t->magic = PORT_MAGIC_THREAD;
+    struct { LPTHREAD_START_ROUTINE fn; void* param; } *p = malloc(sizeof(*p));
+    p->fn = lpStartAddress; p->param = lpParameter;
+    if (pthread_create(&t->t, NULL, port_thread_start, p) == 0) {
+        t->started = 1;
+        pthread_detach(t->t);
+    } else {
+        free(p); free(t); return NULL;
+    }
+    return (HANDLE)t;
 }
 
-void ExitThread(DWORD dwExitCode) { (void)dwExitCode; }
+void ExitThread(DWORD dwExitCode) { (void)dwExitCode; pthread_exit(NULL); }
 DWORD ResumeThread(HANDLE hThread) { (void)hThread; return 1; }
 DWORD SuspendThread(HANDLE hThread) { (void)hThread; return 1; }
 BOOL TerminateThread(HANDLE hThread, DWORD dwExitCode) { (void)hThread; (void)dwExitCode; return 1; }
@@ -87,11 +181,24 @@ UINT WinExec(LPCSTR lpCmdLine, UINT uCmdShow)
     (void)lpCmdLine; (void)uCmdShow; return 0;
 }
 
-/* ---- critical sections (single-threaded port for now) ---- */
-void InitializeCriticalSection(LPCRITICAL_SECTION lpCriticalSection) { if (lpCriticalSection) memset(lpCriticalSection, 0, sizeof(*lpCriticalSection)); }
-void DeleteCriticalSection(LPCRITICAL_SECTION lpCriticalSection) { (void)lpCriticalSection; }
-void EnterCriticalSection(LPCRITICAL_SECTION lpCriticalSection) { (void)lpCriticalSection; }
-void LeaveCriticalSection(LPCRITICAL_SECTION lpCriticalSection) { (void)lpCriticalSection; }
+/* ---- critical sections ---- */
+void InitializeCriticalSection(LPCRITICAL_SECTION lpCriticalSection) {
+    if (!lpCriticalSection) return;
+    memset(lpCriticalSection, 0, sizeof(*lpCriticalSection));
+    pthread_mutex_init((pthread_mutex_t*)lpCriticalSection, NULL);
+}
+void DeleteCriticalSection(LPCRITICAL_SECTION lpCriticalSection) {
+    if (!lpCriticalSection) return;
+    pthread_mutex_destroy((pthread_mutex_t*)lpCriticalSection);
+}
+void EnterCriticalSection(LPCRITICAL_SECTION lpCriticalSection) {
+    if (!lpCriticalSection) return;
+    pthread_mutex_lock((pthread_mutex_t*)lpCriticalSection);
+}
+void LeaveCriticalSection(LPCRITICAL_SECTION lpCriticalSection) {
+    if (!lpCriticalSection) return;
+    pthread_mutex_unlock((pthread_mutex_t*)lpCriticalSection);
+}
 
 /* ---- memory stubs ---- */
 HGLOBAL GlobalAlloc(UINT uFlags, SIZE_T dwBytes) { (void)uFlags; return (HGLOBAL)calloc(1, dwBytes ? dwBytes : 1); }

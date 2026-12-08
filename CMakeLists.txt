@@ -152,7 +152,15 @@ if(SWR_PORT_LINUX)
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/codec37.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/codec47.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/codec48.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/util.cpp)
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/util.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/audioman.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/audiostream.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/rate.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/pcm.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/vima.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/smushchannel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/saudchannel.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/imusechannel.cpp)
     add_executable(swe1r_port
         ${PORT_SOURCES}
         ${PORT_OWN}

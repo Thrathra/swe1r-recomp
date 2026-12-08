@@ -629,7 +629,7 @@ void swrSound_SetPanValues(IA3dSource* source, float f)
 {
     float channels[2];
 
-    if (IA3d4_ptr != NULL)
+    if (IA3d4_ptr != NULL && source != NULL)
     {
         channels[0] = 1.0 - f;
         channels[1] = f - -1.0;
@@ -687,7 +687,7 @@ void swrSound_SetGain(IA3dSource* source, float gain)
 {
     unsigned int renderMode;
 
-    if (IA3d4_ptr != NULL)
+    if (IA3d4_ptr != NULL && source != NULL)
     {
         renderMode = swrSound_GetRenderMode(source);
         if ((renderMode & 0x20) != 0)
@@ -703,7 +703,7 @@ void swrSound_SetPitch(IA3dSource* source, int unused, float pitch)
 {
     (void)unused;
 
-    if (IA3d4_ptr != NULL)
+    if (IA3d4_ptr != NULL && source != NULL)
     {
         (*source->lpVtbl->SetPitch)(source, pitch);
     }
@@ -712,13 +712,15 @@ void swrSound_SetPitch(IA3dSource* source, int unused, float pitch)
 // 0x00484df0
 void swrSound_SetMinMaxDistance(IA3dSource* source, float min, float max)
 {
-    (*source->lpVtbl->SetMinMaxDistance)(source, min, max, 1);
+    if (source != NULL)
+        (*source->lpVtbl->SetMinMaxDistance)(source, min, max, 1);
 }
 
 // 0x00484e10
 void swrSound_SetPosition(IA3dSource* source, rdVector3* position)
 {
-    (*source->lpVtbl->SetPosition3f)(source, position->x, position->z, -position->y);
+    if (source != NULL)
+        (*source->lpVtbl->SetPosition3f)(source, position->x, position->z, -position->y);
 }
 
 // 0x00484e40
@@ -767,7 +769,8 @@ void swrSound_SetVelocityClamped(IA3dSource* source, rdVector3* v)
         z = v->z;
     }
     v->z = z;
-    (*source->lpVtbl->SetVelocity3f)(source, x, z, -y);
+    if (source != NULL)
+        (*source->lpVtbl->SetVelocity3f)(source, x, z, -y);
 }
 
 // 0x00484f10
@@ -819,7 +822,8 @@ void swrSound_SetDistanceModelScale(IA3dSource* source, float scale)
 // 0x00485020
 void swrSound_SetRenderMode(IA3dSource* source, DWORD renderMode)
 {
-    (*source->lpVtbl->SetRenderMode)(source, renderMode);
+    if (source != NULL)
+        (*source->lpVtbl->SetRenderMode)(source, renderMode);
 }
 
 // Query a source's render mode. Returns the render-mode bitmask, or -1 if the
@@ -828,14 +832,15 @@ void swrSound_SetRenderMode(IA3dSource* source, DWORD renderMode)
 int swrSound_GetRenderMode(IA3dSource* source)
 {
     DWORD renderMode = -1;
-    (*source->lpVtbl->GetRenderMode)(source, &renderMode);
+    if (source != NULL)
+        (*source->lpVtbl->GetRenderMode)(source, &renderMode);
     return renderMode;
 }
 
 // 0x00485070
 int swrSound_Rewind(IA3dSource* source)
 {
-    if (IA3d4_ptr == NULL)
+    if (IA3d4_ptr == NULL || source == NULL)
     {
         return 0;
     }
@@ -847,7 +852,7 @@ int swrSound_Rewind(IA3dSource* source)
 // 0x004850a0
 void swrSound_ReleaseSource(IA3dSource* source)
 {
-    if (IA3d4_ptr != NULL)
+    if (IA3d4_ptr != NULL && source != NULL)
     {
         (*source->lpVtbl->Release)(source);
     }
@@ -2030,6 +2035,8 @@ void swrSound_Update(void)
                     source = live->source;
                 }
             }
+            if (source == NULL)
+                continue;
             if (live->volume != requested->volume) {
                 if (live->unk08 == 0) {
                     live->volume = requested->volume;
@@ -2085,6 +2092,8 @@ void swrSound_Update(void)
         start_voice:
             source = requested->source;
             *live = *requested;
+            if (source == NULL)
+                continue;
             pitch = requested->pitch < SWR_SOUND_MIN_PITCH ? SWR_SOUND_MIN_PITCH : requested->pitch;
             swrSound_SetPitch(source, entry->sampleRate, pitch + pitch);
             if (requested->unk08 != 0) {
