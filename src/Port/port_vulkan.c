@@ -52,7 +52,18 @@ void port_vk_set_depth(int test, int write){
 }
 static VkDescriptorSetLayout s_descLayout;
 static VkDescriptorPool s_descPool;
-static VkSampler s_sampler;
+static VkSampler s_sampler; /* legacy default */
+static VkSampler s_samplers[4]; /* [uClamp|(vClamp<<1)] 0=wrap/wrap 1=clampU 2=clampV 3=clamp/clamp */
+extern uint32_t port_ddraw_tss_address_u(void);
+extern uint32_t port_ddraw_tss_address_v(void);
+static VkSampler pick_sampler(void) {
+    uint32_t u = port_ddraw_tss_address_u();
+    uint32_t v = port_ddraw_tss_address_v();
+    int uc = (u == 3); /* D3DTADDRESS_CLAMP */
+    int vc = (v == 3);
+    VkSampler samp = s_samplers[uc | (vc<<1)];
+    return samp ? samp : s_sampler;
+}
 
 static VkBuffer s_vbuf; static VkDeviceMemory s_vmem; static void* s_vmap; static size_t s_vcap; static size_t s_voff;
 static VkBuffer s_ibuf; static VkDeviceMemory s_imem; static void* s_imap; static size_t s_icap; static size_t s_ioff;
@@ -234,7 +245,7 @@ static VkDescriptorSet make_desc_set_for_texture(uint32_t texId)
     VkDescriptorSet set = VK_NULL_HANDLE;
     VkDescriptorSetAllocateInfo dsai={VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO}; dsai.descriptorPool=s_descPool; dsai.descriptorSetCount=1; dsai.pSetLayouts=&s_descLayout;
     if (vkAllocateDescriptorSets(s_device,&dsai,&set) != VK_SUCCESS) return VK_NULL_HANDLE;
-    VkDescriptorImageInfo ii={0}; ii.sampler=s_sampler; ii.imageView=s_textures[texId].view ? s_textures[texId].view : s_textures[s_whiteTex].view; ii.imageLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    VkDescriptorImageInfo ii={0}; ii.sampler=pick_sampler(); ii.imageView=s_textures[texId].view ? s_textures[texId].view : s_textures[s_whiteTex].view; ii.imageLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     VkWriteDescriptorSet w={VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstSet=set; w.dstBinding=0; w.descriptorCount=1; w.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo=&ii;
     vkUpdateDescriptorSets(s_device,1,&w,0,NULL);
     return set;
@@ -265,11 +276,16 @@ static int create_pipeline_objects(void)
     if (vkCreateRenderPass(s_device,&rpci,NULL,&s_renderPass)!=VK_SUCCESS) return 0;
 
     /* descriptors */
-    VkSamplerCreateInfo si={VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-    si.magFilter=VK_FILTER_LINEAR; si.minFilter=VK_FILTER_LINEAR;
-    si.addressModeU=VK_SAMPLER_ADDRESS_MODE_REPEAT; si.addressModeV=VK_SAMPLER_ADDRESS_MODE_REPEAT; si.addressModeW=VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    si.maxLod=0.0f;
-    vkCreateSampler(s_device,&si,NULL,&s_sampler);
+    for (int i=0;i<4;i++) {
+        VkSamplerCreateInfo si={VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        si.magFilter=VK_FILTER_LINEAR; si.minFilter=VK_FILTER_LINEAR;
+        si.addressModeU = (i & 1) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        si.addressModeV = (i & 2) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        si.maxLod=0.0f;
+        vkCreateSampler(s_device,&si,NULL,&s_samplers[i]);
+    }
+    s_sampler = s_samplers[0];
 
     VkDescriptorSetLayoutBinding bind={0}; bind.binding=0; bind.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; bind.descriptorCount=1; bind.stageFlags=VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo dlci={VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO}; dlci.bindingCount=1; dlci.pBindings=&bind;
@@ -451,14 +467,17 @@ int port_vk_init(SDL_Window* window)
 
 static VkDescriptorSet s_currentDescSet = VK_NULL_HANDLE;
 static uint32_t s_currentTex = 0;
+static uint32_t s_currentAddr = 0;
 
 static void bind_texture(uint32_t texId)
 {
     if (texId == 0 || texId >= 4096 || !s_textures[texId].used) texId = s_whiteTex;
-    if (s_currentDescSet != VK_NULL_HANDLE && s_currentTex == texId) return;
+    uint32_t addr = ((port_ddraw_tss_address_u()==3)?1u:0u) | ((port_ddraw_tss_address_v()==3)?2u:0u);
+    if (s_currentDescSet != VK_NULL_HANDLE && s_currentTex == texId && s_currentAddr == addr) return;
     /* Free old set by resetting pool? Simpler: allocate a new set. We'll reset pool per frame. */
     s_currentDescSet = make_desc_set_for_texture(texId);
     s_currentTex = texId;
+    s_currentAddr = addr;
     if (s_currentDescSet) vkCmdBindDescriptorSets(s_cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_pipeLayout, 0, 1, &s_currentDescSet, 0, NULL);
 }
 
@@ -470,7 +489,7 @@ int port_vk_begin_frame(int w, int h, uint32_t clearRGBA)
     vkResetFences(s_device,1,&s_fence);
     vkResetCommandBuffer(s_cmd,0);
     if (s_descPool) vkResetDescriptorPool(s_device,s_descPool,0);
-    s_currentDescSet = VK_NULL_HANDLE; s_currentTex = 0;
+    s_currentDescSet = VK_NULL_HANDLE; s_currentTex = 0; s_currentAddr = 0xFFFFFFFFu;
 
     VkCommandBufferBeginInfo bi={VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; bi.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(s_cmd,&bi);
@@ -651,7 +670,8 @@ void port_vk_shutdown(void)
     if (s_pipelineNoBlendDepthTest) vkDestroyPipeline(s_device,s_pipelineNoBlendDepthTest,NULL);
     if (s_pipeLayout) vkDestroyPipelineLayout(s_device,s_pipeLayout,NULL);
     if (s_renderPass) vkDestroyRenderPass(s_device,s_renderPass,NULL);
-    if (s_sampler) vkDestroySampler(s_device,s_sampler,NULL);
+    for(int i=0;i<4;i++){ if (s_samplers[i]) vkDestroySampler(s_device,s_samplers[i],NULL); s_samplers[i]=VK_NULL_HANDLE; }
+    s_sampler = VK_NULL_HANDLE;
     if (s_descPool) vkDestroyDescriptorPool(s_device,s_descPool,NULL);
     if (s_descLayout) vkDestroyDescriptorSetLayout(s_device,s_descLayout,NULL);
     if (s_vbuf) vkDestroyBuffer(s_device,s_vbuf,NULL);

@@ -81,7 +81,7 @@ static HRESULT __stdcall surf_AddAttachedSurface(IDirectDrawSurface4* This, LPDI
 static HRESULT __stdcall surf_DeleteAttachedSurface(IDirectDrawSurface4* This, DWORD dwFlags, LPDIRECTDRAWSURFACE4 lpDDSAttachedSurface);
 
 static int g_noop_count = 0;
-static HRESULT __stdcall generic_noop(void) { if (g_noop_count < 40) { fprintf(stderr,"[ddraw] generic_noop #%d\n", g_noop_count++); } return 0; }
+static HRESULT __stdcall generic_noop(void) { if (g_noop_count < 40) {  } return 0; }
 
 static IDirectDrawSurface4Vtbl g_surfVtbl;
 
@@ -132,6 +132,7 @@ static FakeSurface* make_surface(FakeDD* dd, int w, int h, int bpp, uint32_t cap
 
 static int g_drawCountThisFrame = 0;
 static int g_flipCount = 0;
+static int port_no_colorkey(void){ static int v=-1; if(v<0){ const char* e=getenv("SWR_NO_COLORKEY"); v=(e&&e[0]=='1')?1:0;} return v; }
 static int g_vkFrameActive = 0;
 static int g_useVkDraw = 1;
 static int g_useVkDrawInit = 0;
@@ -149,7 +150,6 @@ static void ensure_presenter(int w, int h)
     if (!win) return;
     if (!s_renderer) {
         s_renderer = SDL_CreateRenderer(win, NULL);
-        if (!s_renderer) fprintf(stderr, "[port] SDL_CreateRenderer failed: %s\n", SDL_GetError());
     }
     if (s_renderer && (!s_texture)) {
         s_texture = SDL_CreateTexture(s_renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, w, h);
@@ -170,18 +170,7 @@ static uint32_t surface_to_vk_tex(FakeSurface* tex)
     if (!tex || !tex->pixels) return 0;
     uint32_t stamp = (uint32_t)(tex->width*131u + tex->height*17u) ^ (uint32_t)(tex->pitch*7u) ^ (uint32_t)tex->fmt.dwRGBAlphaBitMask ^ (uint32_t)tex->fmt.dwFlags;
     if (tex->vkTexId && tex->vkTexGen == stamp) return tex->vkTexId;
-    {
-        static int n=0;
-        if (n < 60) {
-            fprintf(stderr, "[tex] %dx%d bpp=%u flags=%x R=%x G=%x B=%x A=%x key=%d\n",
-                tex->width, tex->height,
-                (unsigned)tex->fmt.dwRGBBitCount, (unsigned)tex->fmt.dwFlags,
-                (unsigned)tex->fmt.dwRBitMask, (unsigned)tex->fmt.dwGBitMask,
-                (unsigned)tex->fmt.dwBBitMask, (unsigned)tex->fmt.dwRGBAlphaBitMask,
-                tex->has_colorkey);
-            n++;
-        }
-    }
+
     if (tex->vkTexId) { extern void port_vk_destroy_texture(uint32_t id); port_vk_destroy_texture(tex->vkTexId); tex->vkTexId = 0; }
     int w = tex->width, h = tex->height;
     uint8_t* rgba = (uint8_t*)malloc((size_t)w*h*4);
@@ -197,7 +186,7 @@ static uint32_t surface_to_vk_tex(FakeSurface* tex)
                 g = (uint8_t)((c >> 8) & 0xFF);
                 r = (uint8_t)((c >> 16) & 0xFF);
                 a = (tex->fmt.dwFlags & DDPF_ALPHAPIXELS) ? (uint8_t)((c >> 24) & 0xFF) : 255;
-                if (tex->has_colorkey) {
+                if (tex->has_colorkey && !port_no_colorkey()) {
                     uint32_t lo=tex->colorkey.dwColorSpaceLowValue, hi=tex->colorkey.dwColorSpaceHighValue;
                     if (c>=lo && c<=hi) a = 0;
                 }
@@ -213,18 +202,45 @@ static uint32_t surface_to_vk_tex(FakeSurface* tex)
                     r = (uint8_t)(((c>>10)&0x1F)*255/31);
                     g = (uint8_t)(((c>>5)&0x1F)*255/31);
                     b = (uint8_t)((c&0x1F)*255/31);
+
                 } else {
                     r = (uint8_t)(((c>>11)&0x1F)*255/31);
                     g = (uint8_t)(((c>>5)&0x3F)*255/63);
                     b = (uint8_t)((c&0x1F)*255/31);
                     a = 255;
                 }
-                if (tex->has_colorkey) {
+                if (tex->has_colorkey && !port_no_colorkey()) {
                     uint16_t lo=(uint16_t)tex->colorkey.dwColorSpaceLowValue, hi=(uint16_t)tex->colorkey.dwColorSpaceHighValue;
                     if (c>=lo && c<=hi) a = 0;
                 }
             }
             uint8_t* o = rgba + ((size_t)y*w+x)*4; o[0]=r; o[1]=g; o[2]=b; o[3]=a;
+        }
+    }
+    /* Bleed RGB into transparent texels to avoid bilinear edge fringes. */
+    if ((tex->fmt.dwFlags & DDPF_ALPHAPIXELS) || tex->has_colorkey) {
+        uint8_t* tmp = (uint8_t*)malloc((size_t)w * h * 4);
+        if (tmp) {
+            for (int pass = 0; pass < 2; pass++) {
+                int changed = 0;
+                memcpy(tmp, rgba, (size_t)w * h * 4);
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                    uint8_t* p = tmp + ((size_t)y * w + x) * 4;
+                    if (p[3] != 0) continue;
+                    int sr=0,sg=0,sb=0,c=0;
+                    const int offs[4][2]={{1,0},{-1,0},{0,1},{0,-1}};
+                    for (int k=0;k<4;k++){
+                        int nx=x+offs[k][0], ny=y+offs[k][1];
+                        if(nx<0||ny<0||nx>=w||ny>=h) continue;
+                        uint8_t* q = tmp + ((size_t)ny * w + nx) * 4;
+                        if(q[3]==0) continue;
+                        sr+=q[0]; sg+=q[1]; sb+=q[2]; c++;
+                    }
+                    if (c) { uint8_t* d = rgba + ((size_t)y * w + x) * 4; d[0]=(uint8_t)(sr/c); d[1]=(uint8_t)(sg/c); d[2]=(uint8_t)(sb/c); changed=1; }
+                }
+                if (!changed) break;
+            }
+            free(tmp);
         }
     }
     tex->vkTexId = port_vk_create_texture_rgba(rgba, w, h, w*4);
@@ -273,9 +289,7 @@ static void present_surface(FakeSurface* s)
         SDL_Window* w = Port_GetSDLWindow();
         if (w && port_vk_init(w)) {
             vkOk = 1;
-            fprintf(stderr, "[port] vulkan present enabled\n");
         } else {
-            fprintf(stderr, "[ddraw] vulkan present not available, falling back to SDL renderer\n");
         }
     }
 
@@ -322,16 +336,15 @@ static void present_surface(FakeSurface* s)
 }
 
 
-static IDirectDrawSurface4Vtbl g_surfVtbl;
 
 
 
 /* Texture stubs */
-static HRESULT __stdcall tex_QueryInterface(IDirect3DTexture2* This, GUID* riid, void** ppv) { fprintf(stderr,"[ddraw] tex_QI\n"); (void)This; (void)riid; if (ppv) *ppv = This; return 0; }
-static ULONG __stdcall tex_AddRef(IDirect3DTexture2* This) { fprintf(stderr,"[ddraw] tex_AddRef\n"); (void)This; return 1; }
-static ULONG __stdcall tex_Release(IDirect3DTexture2* This) { fprintf(stderr,"[ddraw] tex_Release\n"); (void)This; return 0; }
+static HRESULT __stdcall tex_QueryInterface(IDirect3DTexture2* This, GUID* riid, void** ppv) { (void)This; (void)riid; if (ppv) *ppv = This; return 0; }
+static ULONG __stdcall tex_AddRef(IDirect3DTexture2* This) { (void)This; return 1; }
+static ULONG __stdcall tex_Release(IDirect3DTexture2* This) { (void)This; return 0; }
 static HRESULT __stdcall tex_GetHandle(IDirect3DTexture2* This, struct IDirect3DDevice2* lpDirect3DDevice2, D3DTEXTUREHANDLE* lpHandle)
-{ fprintf(stderr,"[ddraw] tex_GetHandle\n"); (void)lpDirect3DDevice2; if (lpHandle) *lpHandle = (D3DTEXTUREHANDLE)(uintptr_t)This; return 0; }
+{ (void)lpDirect3DDevice2; if (lpHandle) *lpHandle = (D3DTEXTUREHANDLE)(uintptr_t)This; return 0; }
 static FakeSurface* surf_from_texiface(IDirect3DTexture2* t)
 {
     if (!t) return NULL;
@@ -344,7 +357,6 @@ static FakeSurface* surf_from_texiface(IDirect3DTexture2* t)
 
 static HRESULT __stdcall tex_Load(IDirect3DTexture2* This, LPDIRECT3DTEXTURE2 lpD3DTex)
 {
-    fprintf(stderr, "[ddraw] tex_Load CALLED\n");
     FakeSurface* dst = surf_from_texiface(This);
     FakeSurface* src = surf_from_texiface(lpD3DTex);
     if (dst && src && dst->pixels && src->pixels) {
@@ -357,14 +369,11 @@ static HRESULT __stdcall tex_Load(IDirect3DTexture2* This, LPDIRECT3DTEXTURE2 lp
         }
         dst->has_colorkey = src->has_colorkey;
         dst->colorkey = src->colorkey;
-        static int n=0; if (n < 10) { fprintf(stderr,"[ddraw] tex_Load %dx%d bpp=%d srcnz=%d\n", w,h,bpp, ((uint16_t*)src->pixels)[0]); n++; }
         dst->vkTexGen = 0; /* force vk reupload */
-    } else {
-        fprintf(stderr,"[ddraw] tex_Load missing src/dst\n");
     }
     return 0;
 }
-static HRESULT __stdcall tex_PaletteChanged(IDirect3DTexture2* This, DWORD dwStart, DWORD dwCount) { static int n=0; if(n<10){fprintf(stderr,"[ddraw] tex_PaletteChanged called\n"); n++;} (void)This; (void)dwStart; (void)dwCount; return 0; }
+static HRESULT __stdcall tex_PaletteChanged(IDirect3DTexture2* This, DWORD dwStart, DWORD dwCount) { (void)This; (void)dwStart; (void)dwCount; return 0; }
 static IDirect3DTexture2Vtbl g_texVtbl;
 
 static void fill_noop(void* vtbl, size_t size)
@@ -385,7 +394,6 @@ static HRESULT __stdcall surf_Lock(IDirectDrawSurface4* This, LPRECT lpDestRect,
     (void)lpDestRect; (void)dwFlags; (void)hEvent;
     FakeSurface* s = (FakeSurface*)This;
     if (s->bpp==16 && s->width>=320 && s->height>=200) {
-        static int n=0; if (n<200) { fprintf(stderr,"[ddraw] Lock backbuf-like %dx%d caps=%x vkActive=%d\n", s->width,s->height,(unsigned)s->caps,g_vkFrameActive); n++; }
     }
     if (lpDDSurfaceDesc) {
         DWORD sz = lpDDSurfaceDesc->dwSize;
@@ -410,8 +418,8 @@ static HRESULT __stdcall surf_Unlock(IDirectDrawSurface4* This, LPRECT lpRect)
     /* if this is a texture surface, invalidate vk texture cache */
     s->vkTexGen = 0;
     if (s->bpp==16 && s->width>=320 && s->height>=200) {
-        static int n=0; if (n<200) { fprintf(stderr,"[ddraw] Unlock backbuf-like %dx%d caps=%x vkActive=%d\n", s->width,s->height,(unsigned)s->caps,g_vkFrameActive); n++; }
     }
+
     return 0;
 }
 static HRESULT __stdcall surf_SetColorKey(IDirectDrawSurface4* This, DWORD dwFlags, LPDDCOLORKEY lpDDColorKey)
@@ -466,14 +474,12 @@ static HRESULT __stdcall surf_Blt(IDirectDrawSurface4* This, LPRECT lpDestRect, 
         }
         if (dst->zbuf) { for (int i=0;i<dst->width*dst->height;i++) dst->zbuf[i]=1.0f; }
         if (g_useVkDraw && dst->bpp == 16 && dst->width >= 320 && dst->height >= 200) {
-            static int cn=0; if (cn<120) { fprintf(stderr,"[ddraw] COLORFILL %dx%d color=%x vkActive=%d\n", dst->width,dst->height,(unsigned)color,g_vkFrameActive); cn++; }
             if (!g_vkFrameActive) {
                 uint8_t rr=(uint8_t)(((c16>>11)&0x1F)*255/31);
                 uint8_t gg=(uint8_t)(((c16>>5)&0x3F)*255/63);
                 uint8_t bb=(uint8_t)((c16&0x1F)*255/31);
                 uint32_t clearRGBA=(uint32_t)rr|((uint32_t)gg<<8)|((uint32_t)bb<<16)|(0xFFu<<24);
                 g_vkFrameActive = port_vk_begin_frame(dst->width,dst->height,clearRGBA)?1:0;
-                fprintf(stderr,"[ddraw] COLORFILL began vk frame => %d\n", g_vkFrameActive);
             }
         }
         return 0;
@@ -512,7 +518,6 @@ static HRESULT __stdcall surf_Blt(IDirectDrawSurface4* This, LPRECT lpDestRect, 
             /* if blitting to backbuffer, composite into Vulkan RT when possible */
             if (dst->width >= 320 && dst->height >= 200) {
                 static int bn=0;
-                if (bn < 400) { fprintf(stderr,"[ddraw] Blt screen dst=%dx%d src=%dx%d vkActive=%d useVk=%d -> %s\n", dst->width,dst->height, src?src->width:0,src?src->height:0, g_vkFrameActive,g_useVkDraw, (g_vkFrameActive&&g_useVkDraw)?"vk_composite":"cpu_fallback"); bn++; }
                 if (g_vkFrameActive && g_useVkDraw) {
                     vk_blit_surface_to_rt(src, sx0,sy0,sx0+w,sy0+h, dx0,dy0,dx0+w,dy0+h);
                 } else {
@@ -523,62 +528,62 @@ static HRESULT __stdcall surf_Blt(IDirectDrawSurface4* This, LPRECT lpDestRect, 
     }
     return 0;
 }
-static void maybe_dump_frame(FakeSurface* s) {
-    static int done=0;
-    if (!s || !s->pixels) return;
-    /* always log brightness stats once around cantina */
-    static int statsDone=0;
-    if ((g_flipCount % 100) == 0 && g_flipCount != statsDone) {
-        statsDone=g_flipCount;
-        unsigned long long sr=0,sg=0,sb=0; unsigned long long cnt=0;
-        unsigned int over200=0, over240=0;
-        for(int y=0;y<s->height;y++){
-            uint16_t* row=(uint16_t*)((uint8_t*)s->pixels + y*s->pitch);
-            for(int x=0;x<s->width;x++){
-                uint16_t c=row[x];
-                unsigned int r=(unsigned int)(((c>>11)&0x1F)*255/31);
-                unsigned int g=(unsigned int)(((c>>5)&0x3F)*255/63);
-                unsigned int b=(unsigned int)((c&0x1F)*255/31);
-                sr+=r; sg+=g; sb+=b; cnt++;
-                if (r>200||g>200||b>200) over200++;
-                if (r>240&&g>240&&b>240) over240++;
-            }
-        }
-        if (cnt) fprintf(stderr,"[bright] flip=%d avgR=%llu avgG=%llu avgB=%llu over200=%u over240white=%u cnt=%llu\n", g_flipCount, sr/cnt, sg/cnt, sb/cnt, over200, over240, cnt);
-    }
-    const char* p = getenv("SWR_DUMP_FRAME");
-    if (!p || !p[0] || done) return;
-    done=1;
-    FILE* f=fopen("/tmp/swe1r_frame.ppm","wb");
-    if(!f) return;
-    fprintf(f,"P6\n%d %d\n255\n", s->width, s->height);
-    for(int y=0;y<s->height;y++){
-        uint16_t* row=(uint16_t*)((uint8_t*)s->pixels + y*s->pitch);
-        for(int x=0;x<s->width;x++){
-            uint16_t c=row[x]; uint8_t rgb[3];
-            rgb[0]=(uint8_t)(((c>>11)&0x1F)*255/31);
-            rgb[1]=(uint8_t)(((c>>5)&0x3F)*255/63);
-            rgb[2]=(uint8_t)((c&0x1F)*255/31);
-            fwrite(rgb,1,3,f);
-        }
-    }
-    fclose(f);
-    fprintf(stderr,"[ddraw] dumped /tmp/swe1r_frame.ppm\n");
-}
+static HRESULT __stdcall surf_Flip(IDirectDrawSurface4* This, LPDIRECTDRAWSURFACE4 lpDDSurfaceTargetOverride, DWORD dwFlags);
+static HRESULT __stdcall surf_GetAttachedSurface(IDirectDrawSurface4* This, LPDDSCAPS2 lpDDSCaps, LPDIRECTDRAWSURFACE4* lplpDDAttachedSurface);
+static HRESULT __stdcall surf_GetPixelFormat(IDirectDrawSurface4* This, LPDDPIXELFORMAT lpDDPixelFormat);
+static HRESULT __stdcall surf_GetSurfaceDesc(IDirectDrawSurface4* This, LPDDSURFACEDESC2 lpDDSurfaceDesc);
+static HRESULT __stdcall surf_Lock(IDirectDrawSurface4* This, LPRECT lpDestRect, LPDDSURFACEDESC2 lpDDSurfaceDesc, DWORD dwFlags, HANDLE hEvent);
+static HRESULT __stdcall surf_Unlock(IDirectDrawSurface4* This, LPRECT lpRect);
+static HRESULT __stdcall surf_Restore(IDirectDrawSurface4* This);
+static HRESULT __stdcall surf_SetColorKey(IDirectDrawSurface4* This, DWORD dwFlags, LPDDCOLORKEY lpDDColorKey);
+static HRESULT __stdcall surf_SetClipper(IDirectDrawSurface4* This, LPDIRECTDRAWCLIPPER lpDDClipper);
+static HRESULT __stdcall surf_GetDC(IDirectDrawSurface4* This, HDC* lphDC);
+static HRESULT __stdcall surf_ReleaseDC(IDirectDrawSurface4* This, HDC hDC);
+static HRESULT __stdcall surf_IsLost(IDirectDrawSurface4* This);
+static HRESULT __stdcall surf_AddAttachedSurface(IDirectDrawSurface4* This, LPDIRECTDRAWSURFACE4 lpDDSAttachedSurface);
+static HRESULT __stdcall surf_DeleteAttachedSurface(IDirectDrawSurface4* This, DWORD dwFlags, LPDIRECTDRAWSURFACE4 lpDDSAttachedSurface);
+
+
+
+
+
+
+extern int port_vk_init(SDL_Window* window);
+extern void port_vk_present_565(const void* pixels, int w, int h, int pitch);
+extern uint32_t port_vk_create_texture_rgba(const void* pixels, int w, int h, int pitchBytes);
+extern void port_vk_destroy_texture(uint32_t id);
+extern int port_vk_begin_frame(int w, int h, uint32_t clearRGBA);
+extern int port_vk_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
+extern int port_vk_end_frame_present(void);
+extern void port_vk_cancel_frame(void);
+
+
+static uint32_t surface_to_vk_tex(FakeSurface* tex);
+extern int port_vk_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
+
+
+
+
+
+
+/* Texture stubs */
+
+
+
+
+
 
 static HRESULT __stdcall surf_Flip(IDirectDrawSurface4* This, LPDIRECTDRAWSURFACE4 lpDDSurfaceTargetOverride, DWORD dwFlags)
 {
     (void)lpDDSurfaceTargetOverride; (void)dwFlags;
     FakeSurface* s = (FakeSurface*)This;
     FakeSurface* back = s->attached ? s->attached : s;
-    if ((g_flipCount % 100) == 0) maybe_dump_frame(back);
     if (!g_useVkDrawInit) {
         g_useVkDrawInit = 1;
         const char* e = getenv("SWR_GPU_DRAW");
-        if (e && e[0] == '0') { g_useVkDraw = 0; fprintf(stderr, "[ddraw] GPU draw disabled by SWR_GPU_DRAW=0\n"); }
+        if (e && e[0] == '0') { g_useVkDraw = 0; }
     }
     static int n=0; n++;
-    if (n < 10 || (n % 30) == 0) fprintf(stderr, "[ddraw] Flip n=%d draws=%d vkActive=%d forceCpu=%d\n", n, g_drawCountThisFrame, g_vkFrameActive, g_forceCpuPresent);
     present_surface(back);
     return 0;
 }
@@ -634,6 +639,8 @@ typedef struct FakeDevice {
     FakeSurface* target;
     DWORD renderState[256];
     FakeSurface* texture; /* bound at stage 0 */
+    uint32_t tssAddressU; /* D3DTADDRESS_WRAP=1, CLAMP=2, etc. */
+    uint32_t tssAddressV;
 } FakeDevice;
 
 static HRESULT __stdcall dev_QueryInterface(IDirect3DDevice3* This, GUID* riid, void** ppvObject) { (void)riid; if (ppvObject) *ppvObject = This; return 0; }
@@ -663,7 +670,6 @@ static HRESULT __stdcall dev_SetRenderState(IDirect3DDevice3* This, D3DRENDERSTA
     }
     static int n=0;
     if (n < 300 && (dwRenderStateType == 27 || dwRenderStateType == 41 || dwRenderStateType == 19 || dwRenderStateType == 20 || dwRenderStateType == 1 || dwRenderStateType == 2 || dwRenderStateType == 60 || dwRenderStateType == 7 || dwRenderStateType == 14 || dwRenderStateType == 23)) {
-        fprintf(stderr, "[d3d] SetRenderState state=%u value=%u\n", (unsigned)dwRenderStateType, (unsigned)dwRenderState);
         n++;
     }
     return 0;
@@ -682,8 +688,21 @@ static HRESULT __stdcall dev_SetTexture(IDirect3DDevice3* This, DWORD dwStage, L
     }
     return 0;
 }
+static uint32_t g_tssAddressU = 1; /* D3DTADDRESS_WRAP */
+static uint32_t g_tssAddressV = 1;
+uint32_t port_ddraw_tss_address_u(void) { return g_tssAddressU; }
+uint32_t port_ddraw_tss_address_v(void) { return g_tssAddressV; }
+
 static HRESULT __stdcall dev_SetTextureStageState(IDirect3DDevice3* This, DWORD dwStage, D3DTEXTURESTAGESTATETYPE dwState, DWORD dwValue)
-{ (void)This; (void)dwStage; (void)dwState; (void)dwValue; return 0; }
+{
+    FakeDevice* d = (FakeDevice*)This;
+    (void)dwStage;
+    /* D3DTSS_ADDRESS=12, ADDRESSU=13, ADDRESSV=14 */
+    if (dwState == 12 /* ADDRESS */) { d->tssAddressU = dwValue; d->tssAddressV = dwValue; g_tssAddressU = dwValue; g_tssAddressV = dwValue; }
+    else if (dwState == 13 /* ADDRESSU */) { d->tssAddressU = dwValue; g_tssAddressU = dwValue; }
+    else if (dwState == 14 /* ADDRESSV */) { d->tssAddressV = dwValue; g_tssAddressV = dwValue; }
+    return 0;
+}
 static HRESULT __stdcall dev_SetTransform(IDirect3DDevice3* This, D3DTRANSFORMSTATETYPE dtstTransformStateType, LPD3DMATRIX lpD3DMatrix)
 { (void)This; (void)dtstTransformStateType; (void)lpD3DMatrix; return 0; }
 static inline uint16_t rgba_to_565(uint8_t r,uint8_t g,uint8_t b) {
@@ -731,22 +750,13 @@ static void draw_tl_triangle(FakeDevice* d, const D3DTLVERTEX* v0, const D3DTLVE
     FakeSurface* tex = d->texture;
     int texOk = (tex && tex->pixels && tex->width>0 && tex->height>0);
     int useTex = texOk && (d->texture != NULL);
-    if (useTex) {
-        static int tn=0;
-        if (tn < 60 && tex->vkTexGen != 0xBEEF) {
-            tex->vkTexGen = 0xBEEF;
-            fprintf(stderr, "[texcpu] %dx%d bpp=%u flags=%x R=%x G=%x B=%x A=%x key=%d\n",
-                tex->width, tex->height,
-                (unsigned)tex->fmt.dwRGBBitCount, (unsigned)tex->fmt.dwFlags,
-                (unsigned)tex->fmt.dwRBitMask, (unsigned)tex->fmt.dwGBitMask,
-                (unsigned)tex->fmt.dwBBitMask, (unsigned)tex->fmt.dwRGBAlphaBitMask,
-                tex->has_colorkey);
-            tn++;
-        }
-    }
+
     int alphaBlend = d->renderState[27] ? 1 : 0; /* ALPHABLENDENABLE */
     DWORD srcBlend = d->renderState[19]; /* SRCBLEND */
     DWORD dstBlend = d->renderState[20]; /* DESTBLEND */
+    int alphaTest = d->renderState[15] ? 1 : 0; /* ALPHATESTENABLE */
+    DWORD alphaRef = d->renderState[24]; /* ALPHAREF */
+    DWORD alphaFunc = d->renderState[25] ? d->renderState[25] : 8; /* ALPHAFUNC */
 
     int drawn = 0, keyed=0, written=0;
     /* Default on (D3D ZENABLE default TRUE) unless game sets Z states explicitly. */
@@ -787,23 +797,35 @@ static void draw_tl_triangle(FakeDevice* d, const D3DTLVERTEX* v0, const D3DTLVE
                 if (q == 0.0f) q = 1e-6f;
                 float tu = (v0->tu*rhw0*w0 + v1->tu*rhw1*w1 + v2->tu*rhw2*w2) / q;
                 float tv = (v0->tv*rhw0*w0 + v1->tv*rhw1*w1 + v2->tv*rhw2*w2) / q;
-                /* bilinear sample with wrap */
+                /* bilinear sample with wrap/clamp */
                 float u = tu * tex->width - 0.5f;
                 float v = tv * tex->height - 0.5f;
                 int x0i = (int)floorf(u); int y0i = (int)floorf(v);
                 float fx = u - (float)x0i; float fy = v - (float)y0i;
                 int x1i = x0i + 1; int y1i = y0i + 1;
                 int tw = tex->width, th = tex->height;
-                x0i %= tw; if (x0i < 0) x0i += tw;
-                x1i %= tw; if (x1i < 0) x1i += tw;
-                y0i %= th; if (y0i < 0) y0i += th;
-                y1i %= th; if (y1i < 0) y1i += th;
+                uint32_t addrU = g_tssAddressU;
+                uint32_t addrV = g_tssAddressV;
+                if (addrU == 3 /* CLAMP */) {
+                    if (x0i < 0) x0i = 0; if (x0i >= tw) x0i = tw-1;
+                    if (x1i < 0) x1i = 0; if (x1i >= tw) x1i = tw-1;
+                } else { /* WRAP */
+                    x0i %= tw; if (x0i < 0) x0i += tw;
+                    x1i %= tw; if (x1i < 0) x1i += tw;
+                }
+                if (addrV == 3 /* CLAMP */) {
+                    if (y0i < 0) y0i = 0; if (y0i >= th) y0i = th-1;
+                    if (y1i < 0) y1i = 0; if (y1i >= th) y1i = th-1;
+                } else { /* WRAP */
+                    y0i %= th; if (y0i < 0) y0i += th;
+                    y1i %= th; if (y1i < 0) y1i += th;
+                }
                 uint16_t t00 = ((uint16_t*)((uint8_t*)tex->pixels + y0i*tex->pitch))[x0i];
                 uint16_t t10 = ((uint16_t*)((uint8_t*)tex->pixels + y0i*tex->pitch))[x1i];
                 uint16_t t01 = ((uint16_t*)((uint8_t*)tex->pixels + y1i*tex->pitch))[x0i];
                 uint16_t t11 = ((uint16_t*)((uint8_t*)tex->pixels + y1i*tex->pitch))[x1i];
                 /* color key: if any sample is keyed, use nearest to avoid bleeding */
-                if (tex->has_colorkey) {
+                if (tex->has_colorkey && !port_no_colorkey()) {
                     uint32_t keyLow = tex->colorkey.dwColorSpaceLowValue;
                     uint32_t keyHigh = tex->colorkey.dwColorSpaceHighValue;
                     uint16_t nearest = ((fx+fy) < 1.0f) ? t00 : t11;
@@ -813,6 +835,7 @@ static void draw_tl_triangle(FakeDevice* d, const D3DTLVERTEX* v0, const D3DTLVE
                     if ((uint32_t)t11 >= keyLow && (uint32_t)t11 <= keyHigh) { keyed++; continue; }
                     (void)nearest;
                 }
+
                 uint8_t r00,g00,b00,a00, r10,g10,b10,a10, r01,g01,b01,a01, r11,g11,b11,a11;
                 decode_texel_16(tex,t00,&r00,&g00,&b00,&a00);
                 decode_texel_16(tex,t10,&r10,&g10,&b10,&a10);
@@ -832,6 +855,29 @@ static void draw_tl_triangle(FakeDevice* d, const D3DTLVERTEX* v0, const D3DTLVE
             if (g<0) g=0; if (g>255) g=255;
             if (b<0) b=0; if (b>255) b=255;
             if (a<0) a=0; if (a>255) a=255;
+
+            /* Skip fully transparent texels (common for sprite sheets / composition). */
+            if (useTex && (tex->fmt.dwFlags & DDPF_ALPHAPIXELS) && (uint8_t)a == 0)
+                continue;
+
+
+            if (alphaTest) {
+                int pass = 1;
+                uint8_t ref = (uint8_t)alphaRef;
+                uint8_t av = (uint8_t)a;
+                switch (alphaFunc) {
+                    case 1: pass = 0; break; /* NEVER */
+                    case 2: pass = av < ref; break;
+                    case 3: pass = av == ref; break;
+                    case 4: pass = av <= ref; break;
+                    case 5: pass = av > ref; break;
+                    case 6: pass = av != ref; break;
+                    case 7: pass = av >= ref; break;
+                    case 8: pass = 1; break; /* ALWAYS */
+                    default: pass = av >= ref; break;
+                }
+                if (!pass) continue;
+            }
 
             uint16_t* dstp = (uint16_t*)((uint8_t*)dst->pixels + py*dst->pitch) + px;
             if (alphaBlend) {
@@ -858,7 +904,6 @@ static void draw_tl_triangle(FakeDevice* d, const D3DTLVERTEX* v0, const D3DTLVE
     }
     g_lastTriDrawn = drawn; g_lastTriKeyed = keyed; g_lastTriWritten = written;
     static int tlog = 0;
-    if (tlog < 20) { fprintf(stderr, "[d3d] tri drawn=%d keyed=%d written=%d bbox=(%d,%d)-(%d,%d) useTex=%d alpha=%d\n", drawn, keyed, written, minx,miny,maxx,maxy, useTex, alphaBlend); tlog++; }
 }
 
 static HRESULT __stdcall dev_DrawIndexedPrimitive(IDirect3DDevice3* This, D3DPRIMITIVETYPE d3dptPrimitiveType, DWORD dwVertexTypeDesc, LPVOID lpvVertices, DWORD dwVertexCount, LPWORD lpwIndices, DWORD dwIndexCount, DWORD dwFlags)
@@ -868,41 +913,6 @@ static HRESULT __stdcall dev_DrawIndexedPrimitive(IDirect3DDevice3* This, D3DPRI
     const D3DTLVERTEX* verts = (const D3DTLVERTEX*)lpvVertices;
     if (!verts || !lpwIndices || dwIndexCount < 3) return 0;
     g_drawCountThisFrame++;
-    static int logn = 0;
-    if (((g_flipCount >= 1 && g_flipCount <= 5) || (g_flipCount >= 118 && g_flipCount <= 122)) && logn < 10000) {
-        FakeSurface* tex = d->texture;
-        uint16_t samp = 0; int nonzero=0; int vis=0; int visColor=0;
-        if (tex && tex->pixels) {
-            samp = ((uint16_t*)tex->pixels)[0];
-            int total = tex->width*tex->height;
-            for (int i=0;i<total;i+=7) {
-                uint16_t px=((uint16_t*)tex->pixels)[i];
-                if (px) nonzero++;
-                int a=1;
-                if ((tex->fmt.dwFlags & DDPF_ALPHAPIXELS) && tex->fmt.dwRGBAlphaBitMask == 0xF000) a = (px & 0xF000) ? 1:0;
-                else if ((tex->fmt.dwFlags & DDPF_ALPHAPIXELS) && tex->fmt.dwRGBAlphaBitMask == 0x8000) a = (px & 0x8000) ? 1:0;
-                if (a) { vis++; if ((px & ~tex->fmt.dwRGBAlphaBitMask) != 0) visColor++; }
-            }
-        }
-        const D3DTLVERTEX* v = (const D3DTLVERTEX*)lpvVertices;
-        if (dwVertexCount <= 6) {
-            fprintf(stderr, "[d3d] DIP type=%d n=%u idx=%u tex=%p(%dx%d p0=%04x nz=%d vis=%d vc=%d fmt=%x am=%x) aB=%u\n",
-                (int)d3dptPrimitiveType,(unsigned)dwVertexCount,(unsigned)dwIndexCount,
-                (void*)tex,tex?tex->width:0,tex?tex->height:0,(unsigned)samp,nonzero,vis,visColor,
-                tex?(unsigned)tex->fmt.dwFlags:0,tex?(unsigned)tex->fmt.dwRGBAlphaBitMask:0,(unsigned)d->renderState[27]);
-            for (unsigned vi=0; vi<dwVertexCount && vi<6; vi++) {
-                const D3DTLVERTEX* vv=&v[vi];
-                fprintf(stderr, "  v%u (%.1f,%.1f z=%.3f rhw=%.4f c=%08x s=%08x t=%.3f,%.3f)\n", vi, vv->sx,vv->sy,vv->sz,vv->rhw,vv->color,vv->specular,vv->tu,vv->tv);
-            }
-        } else {
-            fprintf(stderr, "[d3d] DIP type=%d n=%u idx=%u tex=%p(%dx%d p0=%04x nz=%d vis=%d vc=%d fmt=%x am=%x) aB=%u v0=(%.1f,%.1f z=%.4f rhw=%.4f c=%08x t=%.2f,%.2f)\n",
-                (int)d3dptPrimitiveType,(unsigned)dwVertexCount,(unsigned)dwIndexCount,
-                (void*)tex,tex?tex->width:0,tex?tex->height:0,(unsigned)samp,nonzero,vis,visColor,
-                tex?(unsigned)tex->fmt.dwFlags:0,tex?(unsigned)tex->fmt.dwRGBAlphaBitMask:0,(unsigned)d->renderState[27],
-                v[0].sx,v[0].sy,v[0].sz,v[0].rhw,v[0].color,v[0].tu,v[0].tv);
-        }
-        logn++;
-    }
 
     /* GPU path */
     if (g_useVkDraw && !g_vkFrameActive && d->target) {
@@ -960,7 +970,6 @@ cpu_path:
         }
     }
     if (dwVertexCount <= 6 && ((g_flipCount >= 1 && g_flipCount <= 5) || (g_flipCount >= 118 && g_flipCount <= 122))) {
-        static int qn=0; if (qn < 500) { fprintf(stderr, "  -> total drawn=%d written=%d keyed=%d\n", totalDrawn,totalWritten,totalKeyed); qn++; }
     }
     return 0;
 }
@@ -1000,6 +1009,7 @@ static HRESULT __stdcall dev_DrawPrimitive(IDirect3DDevice3* This, D3DPRIMITIVET
     }
 
     /* CPU fallback */
+cpu_path2:;
     uint16_t idx[4096];
     unsigned count = dwVertexCount < 4096 ? dwVertexCount : 4096;
     for (unsigned i=0;i<count;i++) idx[i]=(uint16_t)i;
@@ -1029,7 +1039,6 @@ static HRESULT __stdcall dev_GetCaps(IDirect3DDevice3* This, LPD3DDEVICEDESC lpD
     (void)This;
     if (lpD3DHWDevDesc) {
         DWORD sz = lpD3DHWDevDesc->dwSize ? lpD3DHWDevDesc->dwSize : sizeof(*lpD3DHWDevDesc);
-        fprintf(stderr,"[d3d] dev_GetCaps hw dwSize=%u (ours=%u)\n",(unsigned)sz,(unsigned)sizeof(*lpD3DHWDevDesc));
         if (sz > sizeof(*lpD3DHWDevDesc)) sz = sizeof(*lpD3DHWDevDesc);
         memset(lpD3DHWDevDesc,0,sz); lpD3DHWDevDesc->dwSize=sz;
         lpD3DHWDevDesc->dwFlags=0x1|0x4;
@@ -1111,6 +1120,8 @@ static void init_device(void)
     g_device.iface.lpVtbl = &g_devVtbl;
     g_device.vtbl = &g_devVtbl;
     g_device.texture = NULL;
+    g_device.tssAddressU = 1; /* D3DTADDRESS_WRAP */
+    g_device.tssAddressV = 1; /* D3DTADDRESS_WRAP */
 
     memset(&g_vpVtbl,0,sizeof(g_vpVtbl));
     fill_noop(&g_vpVtbl,sizeof(g_vpVtbl));
@@ -1144,7 +1155,6 @@ static ULONG __stdcall d3d_AddRef(IDirect3D3* This){(void)This; return 1;}
 static ULONG __stdcall d3d_Release(IDirect3D3* This){(void)This; return 0;}
 static HRESULT __stdcall d3d_EnumDevices(IDirect3D3* This, LPD3DENUMDEVICESCALLBACK lpEnumDevicesCallback, LPVOID lpUserArg)
 {
-    fprintf(stderr, "[d3d] EnumDevices cb=%p\n", (void*)lpEnumDevicesCallback);
     (void)This;
     /* Minimal HAL software-ish device */
     static char name[] = "Port HAL";
@@ -1171,7 +1181,6 @@ static HRESULT __stdcall d3d_EnumZBufferFormats(IDirect3D3* This, IID* riidDevic
 }
 static HRESULT __stdcall d3d_CreateDevice(IDirect3D3* This, GUID* rclsid, LPDIRECTDRAWSURFACE4 lpDDS, LPDIRECT3DDEVICE3* lplpD3DDevice, IUnknown* pUnkOuter)
 {
-    fprintf(stderr, "[d3d] CreateDevice called\n");
     (void)This; (void)rclsid; (void)pUnkOuter;
     init_device();
     g_device.target = (FakeSurface*)lpDDS;
@@ -1204,7 +1213,6 @@ static IDirectDrawVtbl g_dd1Vtbl;
 static FakeDD g_dd;
 static HRESULT __stdcall dd_QueryInterface(IDirectDraw4* This, GUID* riid, void** ppvObject)
 {
-    fprintf(stderr, "[ddraw] QI riid=%p data1=%x\n", (void*)riid, riid?riid->Data1:0);
     FakeDD* dd = (FakeDD*)This;
     if (!ppvObject) return E_POINTER;
     if (riid && (memcmp(riid, &IID_IDirect3D3, sizeof(GUID)) == 0 || riid->Data1 == IID_IDirect3D3.Data1)) {
@@ -1217,16 +1225,15 @@ static HRESULT __stdcall dd_QueryInterface(IDirectDraw4* This, GUID* riid, void*
 }
 static ULONG __stdcall dd_AddRef(IDirectDraw4* This){ (void)This; return 1; }
 static ULONG __stdcall dd_Release(IDirectDraw4* This){ (void)This; return 0; }
-static HRESULT __stdcall dd_SetCooperativeLevel(IDirectDraw4* This, HWND hWnd, DWORD dwFlags) { (void)This; (void)hWnd; (void)dwFlags; fprintf(stderr,"[ddraw] SetCooperativeLevel flags=0x%x\n",(unsigned)dwFlags); return 0; }
+static HRESULT __stdcall dd_SetCooperativeLevel(IDirectDraw4* This, HWND hWnd, DWORD dwFlags) { (void)This; (void)hWnd; (void)dwFlags;  return 0; }
 static HRESULT __stdcall dd_SetDisplayMode(IDirectDraw4* This, DWORD dwWidth, DWORD dwHeight, DWORD dwBPP, DWORD dwRefreshRate, DWORD dwFlags)
-{ (void)This; (void)dwRefreshRate; (void)dwFlags; fprintf(stderr,"[ddraw] SetDisplayMode %ux%u %ubpp\n",dwWidth,dwHeight,dwBPP); Port_SetWindowSize((int)dwWidth,(int)dwHeight); (void)dwBPP; return 0; }
+{ (void)This; (void)dwRefreshRate; (void)dwFlags; Port_SetWindowSize((int)dwWidth,(int)dwHeight); (void)dwBPP; return 0; }
 static HRESULT __stdcall dd_RestoreDisplayMode(IDirectDraw4* This) { (void)This; return 0; }
 static HRESULT __stdcall dd_GetCaps(IDirectDraw4* This, LPDDCAPS lpDDDriverCaps, LPDDCAPS lpDDHELCaps)
 {
     (void)This;
     if (lpDDDriverCaps) {
         DWORD sz = lpDDDriverCaps->dwSize ? lpDDDriverCaps->dwSize : sizeof(*lpDDDriverCaps);
-        fprintf(stderr, "[ddraw] GetCaps driver dwSize=%u (ours=%u)\n", (unsigned)sz, (unsigned)sizeof(*lpDDDriverCaps));
         if (sz > sizeof(*lpDDDriverCaps)) sz = sizeof(*lpDDDriverCaps);
         memset(lpDDDriverCaps, 0, sz);
         lpDDDriverCaps->dwSize = sz;
@@ -1245,7 +1252,6 @@ static HRESULT __stdcall dd_GetCaps(IDirectDraw4* This, LPDDCAPS lpDDDriverCaps,
 }
 static HRESULT __stdcall dd_EnumDisplayModes(IDirectDraw4* This, DWORD dwFlags, LPDDSURFACEDESC2 lpDDSurfaceDesc, LPVOID lpContext, LPDDENUMMODESCALLBACK2 lpEnumModesCallback)
 {
-    fprintf(stderr, "[ddraw] EnumDisplayModes called cb=%p\n", (void*)lpEnumModesCallback);
     (void)This; (void)dwFlags; (void)lpDDSurfaceDesc;
     DDSURFACEDESC2 d; memset(&d,0,sizeof(d)); d.dwSize=sizeof(d);
     d.dwFlags = DDSD_WIDTH|DDSD_HEIGHT|DDSD_PIXELFORMAT;
@@ -1260,10 +1266,9 @@ static HRESULT __stdcall dd_EnumDisplayModes(IDirectDraw4* This, DWORD dwFlags, 
     return 0;
 }
 static HRESULT __stdcall dd_GetAvailableVidMem(IDirectDraw4* This, LPDDSCAPS2 lpDDSCaps, LPDWORD lpdwTotal, LPDWORD lpdwFree)
-{ fprintf(stderr,"[ddraw] GetAvailableVidMem\n"); (void)This; (void)lpDDSCaps; if(lpdwTotal)*lpdwTotal=64*1024*1024; if(lpdwFree)*lpdwFree=64*1024*1024; return 0; }
+{ (void)This; (void)lpDDSCaps; if(lpdwTotal)*lpdwTotal=64*1024*1024; if(lpdwFree)*lpdwFree=64*1024*1024; return 0; }
 static HRESULT __stdcall dd_GetDeviceIdentifier(IDirectDraw4* This, LPDDDEVICEIDENTIFIER lpdddi, DWORD dwFlags)
 {
-    fprintf(stderr,"[ddraw] GetDeviceIdentifier\n");
     (void)This; (void)dwFlags;
     if(lpdddi){
         /* DDDEVICEIDENTIFIER has no dwSize field; use our struct size but be conservative */
@@ -1280,7 +1285,6 @@ static HRESULT __stdcall dd_CreatePalette(IDirectDraw4* This, DWORD dwFlags, LPP
 
 static HRESULT __stdcall dd_CreateSurface(IDirectDraw4* This, LPDDSURFACEDESC2 lpDDSurfaceDesc, LPDIRECTDRAWSURFACE4* lplpDDSurface, IUnknown* pUnkOuter)
 {
-    fprintf(stderr, "[ddraw] CreateSurface caps=0x%x flags=0x%x %dx%d\n", lpDDSurfaceDesc?lpDDSurfaceDesc->ddsCaps.dwCaps:0, lpDDSurfaceDesc?lpDDSurfaceDesc->dwFlags:0, lpDDSurfaceDesc?(int)lpDDSurfaceDesc->dwWidth:0, lpDDSurfaceDesc?(int)lpDDSurfaceDesc->dwHeight:0);
     (void)pUnkOuter;
     FakeDD* dd = (FakeDD*)This;
     init_surface_vtbl();
@@ -1307,14 +1311,12 @@ static HRESULT __stdcall dd_CreateSurface(IDirectDraw4* This, LPDDSURFACEDESC2 l
         back->texIface.lpVtbl = &g_texVtbl;
         s->attached = back;
     }
-    fprintf(stderr, "[ddraw] CreateSurface done surface=%p\n", (void*)s);
     return 0;
 }
 
 
 HRESULT __stdcall DirectDrawCreate(GUID* lpGUID, LPDIRECTDRAW* lplpDD, IUnknown* pUnkOuter)
 {
-    fprintf(stderr, "[ddraw] DirectDrawCreate\n");
     (void)lpGUID; (void)pUnkOuter;
     static int inited = 0;
     if (!inited) {
@@ -1342,7 +1344,6 @@ HRESULT __stdcall DirectDrawCreate(GUID* lpGUID, LPDIRECTDRAW* lplpDD, IUnknown*
 
 HRESULT __stdcall DirectDrawEnumerateA(LPDDENUMCALLBACKA lpCallback, LPVOID lpContext)
 {
-    fprintf(stderr, "[ddraw] DirectDrawEnumerateA cb=%p\n", (void*)lpCallback);
     if (lpCallback) {
         char desc[] = "Port Renderer";
         char name[] = "display";

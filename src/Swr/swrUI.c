@@ -322,7 +322,6 @@ swrUI_unk* swrUI_GetCurrentPage(void)
 // 0x00411820
 void swrUI_PushMenuPage(int pageId)
 {
-    fprintf(stderr, "[ui] PushMenuPage id=%d (0x%x) depth=%d\n", pageId, pageId, swrUI_pageStackDepth);
     swrUI_unk* ui = NULL;
     if (pageId != 0)
         ui = swrUI_GetById(NULL, pageId);
@@ -348,7 +347,6 @@ void swrUI_PushMenuPage(int pageId)
 // 0x004118b0
 void swrUI_PopMenuPage(void)
 {
-    fprintf(stderr, "[ui] PopMenuPage depth=%d cur=%p\n", swrUI_pageStackDepth, (void*)(&swrUI_pageStack)[swrUI_pageStackDepth]);
     if ((swrUI_unk*)(&swrUI_pageStack)[swrUI_pageStackDepth] != NULL)
         swrUI_RunCallbacks((swrUI_unk*)(&swrUI_pageStack)[swrUI_pageStackDepth], 0x47, swrUI_pageStackDepth, 0);
     swrUI_prevPage = (swrUI_unk*)(&swrUI_pageStack)[swrUI_pageStackDepth];

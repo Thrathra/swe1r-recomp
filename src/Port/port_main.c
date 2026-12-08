@@ -143,6 +143,144 @@ static void relocate_code_pointers_in_range(uint8_t* p, uint32_t size, uint32_t 
     (void)retail_base_addr;
 }
 
+static uint32_t port_retail_of_native_ptr(uintptr_t native)
+{
+    uintptr_t base = (uintptr_t)swr_data_image;
+    uintptr_t end = base + (uintptr_t)(SWR_DATA_HI - SWR_DATA_LO);
+    if (native >= base && native < end)
+        return (uint32_t)(SWR_DATA_LO + (native - base));
+    /* owned globals */
+    for (int i = 0; i < standalone_owned_global_count; i++) {
+        const StandaloneOwnedGlobal* g = &standalone_owned_globals[i];
+        uintptr_t ob = (uintptr_t)g->ours;
+        if (!ob || !g->size) continue;
+        if (native >= ob && native < ob + g->size)
+            return (uint32_t)(g->retail + (native - ob));
+    }
+    return 0;
+}
+
+static int port_pe_va_to_file_offset(const unsigned char* file, size_t sz, uint32_t va, uint32_t* out_off)
+{
+    if (sz < 0x40) return 0;
+    uint32_t pe = *(const uint32_t*)(file + 0x3c);
+    if (pe + 0xf8 > sz) return 0;
+    uint16_t nsec = *(const uint16_t*)(file + pe + 0x06);
+    uint16_t opthdr = *(const uint16_t*)(file + pe + 0x14);
+    uint32_t image_base = *(const uint32_t*)(file + pe + 0x34);
+    uint32_t rva = (va >= image_base) ? (va - image_base) : va;
+    uint32_t secbase = pe + 0x18 + (uint32_t)opthdr;
+    for (uint16_t i = 0; i < nsec; i++) {
+        uint32_t sh = secbase + (uint32_t)i * 40u;
+        if (sh + 40 > sz) break;
+        uint32_t sec_va = *(const uint32_t*)(file + sh + 12);
+        uint32_t sec_vsize = *(const uint32_t*)(file + sh + 8);
+        uint32_t sec_rawsz = *(const uint32_t*)(file + sh + 16);
+        uint32_t sec_rawptr = *(const uint32_t*)(file + sh + 20);
+        uint32_t span = sec_rawsz < sec_vsize ? sec_rawsz : sec_vsize;
+        if (rva >= sec_va && rva < sec_va + span) {
+            uint32_t off = sec_rawptr + (rva - sec_va);
+            if (off < sz) { *out_off = off; return 1; }
+        }
+    }
+    return 0;
+}
+
+static unsigned char* port_load_exe_file(size_t* out_sz)
+{
+    const char* env = getenv("SWR_EXE");
+    const char* names[] = { env && env[0] ? env : NULL, "SWEP1RCR.EXE", "swep1rcr.exe", NULL };
+    for (int i = 0; names[i]; i++) {
+        FILE* f = fopen(names[i], "rb");
+        long sz;
+        unsigned char* buf;
+        if (!f) continue;
+        fseek(f, 0, SEEK_END);
+        sz = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (sz <= 0 || sz > 32 * 1024 * 1024) { fclose(f); continue; }
+        buf = (unsigned char*)malloc((size_t)sz);
+        if (!buf) { fclose(f); continue; }
+        if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) { free(buf); fclose(f); continue; }
+        fclose(f);
+        *out_sz = (size_t)sz;
+        return buf;
+    }
+    *out_sz = 0;
+    return NULL;
+}
+
+static void port_unrelocate_font_glyph_uvs(void)
+{
+    /* Fix false-positive data relocs in font glyph UV dwords.
+     * gen_data_relocs treats any dword in data range as a pointer; glyph UV
+     * pairs (u,v) can accidentally form such a value and get "relocated". */
+    static const uint32_t font_base = 0x004bf7e0u; /* swrText_fonts[5] */
+    uintptr_t img_base = (uintptr_t)swr_data_image;
+    uintptr_t img_end = img_base + (uintptr_t)(SWR_DATA_HI - SWR_DATA_LO);
+    size_t exe_sz = 0;
+    unsigned char* exe = port_load_exe_file(&exe_sz);
+    int f, gi;
+
+    for (f = 0; f < 5; f++) {
+        uint32_t fretail = font_base + (uint32_t)f * 0x68u;
+        uint8_t* font = (uint8_t*)SWR_GLOBAL_PTR(fretail);
+        uint8_t firstChar = *(uint8_t*)(font + 0x5a);
+        uint8_t lastChar = *(uint8_t*)(font + 0x5b);
+        uint32_t glyphs_ptr = *(uint32_t*)(font + 0x5c); /* may be retail VA or native ptr */
+        uint32_t nGlyphs = (lastChar >= firstChar) ? (uint32_t)(lastChar - firstChar + 1) : 0;
+        uint8_t* tbl = NULL;
+        uint32_t tbl_retail = 0;
+
+        if (!glyphs_ptr || !nGlyphs) continue;
+
+        if (glyphs_ptr >= SWR_DATA_LO && glyphs_ptr < SWR_DATA_HI) {
+            tbl_retail = glyphs_ptr;
+            tbl = (uint8_t*)swr_data_ptr(glyphs_ptr);
+        } else {
+            uintptr_t np = (uintptr_t)glyphs_ptr;
+            tbl = (uint8_t*)np;
+            /* reverse native pointer to retail VA */
+            if (np >= img_base && np < img_end)
+                tbl_retail = (uint32_t)(SWR_DATA_LO + (np - img_base));
+            else {
+                for (int i = 0; i < standalone_owned_global_count; i++) {
+                    const StandaloneOwnedGlobal* g = &standalone_owned_globals[i];
+                    uintptr_t ob = (uintptr_t)g->ours;
+                    if (!ob || !g->size) continue;
+                    if (np >= ob && np < ob + g->size) { tbl_retail = (uint32_t)(g->retail + (np - ob)); break; }
+                }
+            }
+        }
+
+        for (gi = 0; gi < (int)nGlyphs; gi++) {
+            uint16_t* g = (uint16_t*)(tbl + gi * 0x10);
+            uint16_t u = g[4];
+            uint16_t v = g[5];
+            if (u == 0xFFFF && v == 0xFFFF) continue; /* intentional sentinel */
+            if (u > 512 || v > 512) {
+                uint32_t dword = ((uint32_t)v << 16) | (uint32_t)u;
+                uint32_t retail = port_retail_of_native_ptr((uintptr_t)dword);
+                if (retail) {
+                    g[4] = (uint16_t)(retail & 0xFFFFu);
+                    g[5] = (uint16_t)((retail >> 16) & 0xFFFFu);
+                } else if (exe && tbl_retail) {
+                    /* Fallback: read original UVs from EXE */
+                    uint32_t glyph_retail = tbl_retail + (uint32_t)gi * 0x10u;
+                    uint32_t off_u = 0, off_v = 0;
+                    if (port_pe_va_to_file_offset(exe, exe_sz, glyph_retail + 8u, &off_u) && off_u + 2 <= exe_sz &&
+                        port_pe_va_to_file_offset(exe, exe_sz, glyph_retail + 10u, &off_v) && off_v + 2 <= exe_sz) {
+                        g[4] = *(const uint16_t*)(exe + off_u);
+                        g[5] = *(const uint16_t*)(exe + off_v);
+                    }
+                }
+            }
+        }
+    }
+
+    if (exe) free(exe);
+}
+
 static void relocate_code_pointers(void)
 {
     /* image */
@@ -207,6 +345,7 @@ int main(int argc, char** argv)
 
     hook_generated(hook_log);
     relocate_data_pointers();
+    port_unrelocate_font_glyph_uvs();
     relocate_code_pointers();
     patch_smush_iat();
 

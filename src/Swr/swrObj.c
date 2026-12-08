@@ -2416,11 +2416,6 @@ void swrObjHang_UpdateSplashScreen(swrObjHang* hang)
     }
 
     page = swrUI_GetCurrentPage();
-    {
-        static int lastId = -999;
-        int id = page ? (int)page->id : -1;
-        if (id != lastId) { fprintf(stderr, "[hang] splash page id=%d\n", id); lastId = id; }
-    }
     // menu input bits 0x4 (held) / 0x80 (pressed) are unidentified
     if (page != NULL && page->id == swrUI_WINDOW_SPLASH && (swrUI_localPlayersInputDownBitset[0] & 0x4) != 0 && (swrUI_localPlayersInputPressedBitset[0] & 0x80) != 0) {
         hang->showDeveloperPhoto = hang->showDeveloperPhoto == 0;
@@ -2444,11 +2439,8 @@ void swrObjHang_UpdateSplashScreen(swrObjHang* hang)
     // faithful: overrides the 0.5 width set above
     swrSprite_SetDim(backdrop, 1.0f, 1.0f);
 
-    if (page == NULL) {
-        static int once = 0;
-        if (!once++) fprintf(stderr, "[hang] UpdateSplashScreen: current page is NULL\n");
+    if (page == NULL)
         return;
-    }
     starWarsItem = swrUI_GetById(page, 0x272a);
     swrUI_RunCallbacks2(starWarsItem, 0);
     racerItem = swrUI_GetById(page, 0x272b);
@@ -6547,6 +6539,7 @@ void swrObjJdge_DrawRaceHUD(swrObjJdge* jdge)
         // rotated minimap: project the track spline, start markers, rivals and the local player onto
         // a small radar oriented to the camera, then dot them in.
         minimapActive = 1;
+        numMiniMapPositions = 0;
         rdVector3 viewPos;
         viewPos.x = swrViewport_array[1].model_matrix.vD.x;
         viewPos.y = swrViewport_array[1].model_matrix.vD.y;

@@ -14,6 +14,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
+#include "swr_data_addr.h"
 
 // 0x004208e0
 void swrText_FormatPodName(int podIndex, char* out_buffer, size_t count)
@@ -295,6 +297,24 @@ void swrText_InitFonts(void)
     uint8_t* palette = NULL;
     int f;
     int i;
+
+#ifdef SWR_DATA_RELOC
+    /* Port: fix up retail VA pointers inside font structs (data relocs may miss some). */
+    for (f = 0; f < 5; f++) {
+        swrFont* font = &swrText_fonts[f];
+        uintptr_t gv = (uintptr_t)font->glyphs;
+        uintptr_t ev = (uintptr_t)font->extGlyphs;
+        if (gv >= SWR_DATA_LO && gv < SWR_DATA_HI)
+            font->glyphs = (swrTextGlyph*)swr_data_ptr((unsigned)gv);
+        if (ev >= SWR_DATA_LO && ev < SWR_DATA_HI)
+            font->extGlyphs = (swrTextGlyph*)swr_data_ptr((unsigned)ev);
+        for (i = 0; i < font->pageCount && i < 17; i++) {
+            uintptr_t pv = (uintptr_t)font->pages[i];
+            if (pv >= SWR_DATA_LO && pv < SWR_DATA_HI)
+                font->pages[i] = (swrMaterial*)swr_data_ptr((unsigned)pv);
+        }
+    }
+#endif
 
     for (f = 0; f < (int)(sizeof(order) / sizeof(order[0])); f++) {
         swrFont* font = &swrText_fonts[order[f]];
