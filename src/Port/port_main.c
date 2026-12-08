@@ -307,14 +307,18 @@ static char* find_exe_path(int argc, char** argv)
     return NULL;
 }
 
-static int stub_SmushStartup(void* hwnd, int unk) { (void)hwnd; (void)unk; fprintf(stderr, "[port] SmushStartup (stub)\n"); return 0; }
+#include "Port/smush/smush_port.h"
+
+static int stub_SmushStartup(void* hwnd, int unk) { (void)hwnd; (void)unk; return 0; }
 static void stub_SmushSetVolume(int volume) { (void)volume; }
 static int stub_SmushPlay(const char* file, int flags, int a,int b,int c,int w,int h,int g,int i2, void* cb, int j,int k,int l) {
-    fprintf(stderr, "[port] SmushPlay stub: %s\n", file ? file : "(null)");
-    (void)flags;(void)a;(void)b;(void)c;(void)w;(void)h;(void)g;(void)i2;(void)cb;(void)j;(void)k;(void)l;
-    return 1;
+    (void)flags;(void)a;(void)b;(void)c;(void)w;(void)h;(void)g;(void)i2;(void)j;(void)k;(void)l;
+    fprintf(stderr, "[port] SmushPlay: %s\n", file ? file : "(null)");
+    if (!file || !file[0]) return 1;
+    typedef int (*SmushCb)(const SmushImagePort*);
+    return port_smush_play(file, (SmushCb)cb);
 }
-static void stub_SmushShutdown(void) { fprintf(stderr, "[port] SmushShutdown (stub)\n"); }
+static void stub_SmushShutdown(void) { }
 
 static void patch_smush_iat(void)
 {

@@ -144,9 +144,19 @@ if(SWR_PORT_LINUX)
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Win95/stdComm.c
     )
     file(GLOB PORT_OWN src/Port/port_*.c)
+    set(PORT_SMUSH
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Port/smush/smush_port.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/smushvideo.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/stream.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/blocky16.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/codec37.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/codec47.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/codec48.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay/util.cpp)
     add_executable(swe1r_port
         ${PORT_SOURCES}
         ${PORT_OWN}
+        ${PORT_SMUSH}
         ${CMAKE_CURRENT_SOURCE_DIR}/standalone/data_relocs.c
         ${DATA_SOURCES}
         ${OWNED_DIR}/globals_owned.c
@@ -156,6 +166,8 @@ if(SWR_PORT_LINUX)
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/src/generated
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Port/compat
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Port/smush
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay
         ${CMAKE_CURRENT_SOURCE_DIR}/standalone
         ${OWNED_DIR})
     if(SWR_USE_SYSTEM_VULKAN_HEADERS)
@@ -182,12 +194,12 @@ if(SWR_PORT_LINUX)
     if(SWR_USE_SYSTEM_VULKAN_HEADERS)
         find_package(Vulkan QUIET)
         if(Vulkan_FOUND)
-            target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 Vulkan::Vulkan m dl pthread)
+            target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 Vulkan::Vulkan m dl pthread z)
         else()
-            target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 vulkan m dl pthread)
+            target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 vulkan m dl pthread z)
         endif()
     else()
-        target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 vulkan m dl pthread)
+        target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 vulkan m dl pthread z)
     endif()
 else()
     file(GLOB STANDALONE_OWN standalone/*.c)

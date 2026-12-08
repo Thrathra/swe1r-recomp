@@ -1,0 +1,3 @@
+[submodule "third_party/smushplay"]
+	path = third_party/smushplay
+	url = https://github.com/clone2727/smushplay.git

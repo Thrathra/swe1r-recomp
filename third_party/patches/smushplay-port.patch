@@ -1,0 +1,766 @@
+diff --git a/audioman.h b/audioman.h
+index 58ef8da..d1d070e 100644
+--- a/audioman.h
++++ b/audioman.h
+@@ -1,111 +1,11 @@
+-/* smushplay - A simple LucasArts SMUSH video player
+- *
+- * smushplay is the legal property of its developers, whose names can be
+- * found in the AUTHORS file distributed with this source
+- * distribution.
+- *
+- * This program is free software; you can redistribute it and/or
+- * modify it under the terms of the GNU General Public License
+- * as published by the Free Software Foundation; either version 3
+- * of the License, or (at your option) any later version.
+- *
+- * This program is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- * GNU General Public License for more details.
+- *
+- * You should have received a copy of the GNU General Public License
+- * along with this program; if not, write to the Free Software
+- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+- *
+- */
+-
+-// Inspired by the ScummVM code of the same name (GPLv2+)
+-
+ #ifndef AUDIOMAN_H
+ #define AUDIOMAN_H
+-
+-#include <SDL.h>
+-#include <SDL_thread.h>
+-#include <map>
+ #include "types.h"
+-
+-class AudioManager;
+-class AudioStream;
+-class RateConverter;
+-
+-/**
+- * An AudioHandle instances corresponds to a specific sound
+- * being played via the AudioManager. It can be used to control that
+- * sound (pause it, stop it, etc.).
+- * @see The AudioManager class
+- */
+-class AudioHandle {
+-	friend class AudioManager;
+-
+-public:
+-	inline AudioHandle() : _id(0xFFFFFFFF) {}
+-
+-protected:
+-	uint32 _id;
+-};
+-
++#include "audiostream.h"
+ class AudioManager {
+ public:
+-	AudioManager();
+-	~AudioManager();
+-
+-	enum {
+-		kMaxChannelVolume = 0xFF,
+-		kMaxAudioManVolume = 0x100
+-	};
+-
+-	bool init();
+-	void play(AudioStream *stream);
+-	void play(AudioStream *stream, AudioHandle &handle, byte volume = kMaxChannelVolume, int8 balance = 0);
+-	void stop(const AudioHandle &handle);
+-	void stopAll();
+-
+-	void setVolume(const AudioHandle &handle, byte volume);
+-	byte getVolume(const AudioHandle &handle);
+-	void setBalance(const AudioHandle &handle, int8 balance);
+-	int8 getBalance(const AudioHandle &handle);
+-
+-private:
+-	void callbackHandler(byte *samples, int len);
+-	static void sdlCallback(void *manager, byte *samples, int len);
+-
+-	SDL_AudioSpec _spec;
+-	SDL_mutex *_mutex;
+-
+-	struct Channel {
+-	public:
+-		Channel(AudioStream *stream, uint destFreq, byte volume, int8 balance);
+-		~Channel();
+-
+-		bool endOfStream() const;
+-		bool endOfData() const;
+-		void mix(int16 *samples, uint length);
+-
+-		void setVolume(byte volume);
+-		byte getVolume() const { return _volume; }
+-		void setBalance(int8 balance);
+-		int8 getBalance() const { return _balance; }
+-
+-	protected:
+-		AudioStream *_stream;
+-		RateConverter *_converter;
+-		int8 _balance;
+-		byte _volume;
+-		uint16 _leftVolume, _rightVolume;
+-
+-	private:
+-		void updateChannelVolumes();
+-	};
+-
+-	typedef std::map<uint, Channel *> ChannelMap;
+-	ChannelMap _channels;
+-	uint _channelSeed;
++    bool init() { return true; }
++    void play(QueuingAudioStream*, uint32=0) {}
++    void stopAll() {}
+ };
+-
+ #endif
+diff --git a/audiostream.h b/audiostream.h
+index ff45595..3bfbe5d 100644
+--- a/audiostream.h
++++ b/audiostream.h
+@@ -1,110 +1,22 @@
+-/* smushplay - A simple LucasArts SMUSH video player
+- *
+- * smushplay is the legal property of its developers, whose names can be
+- * found in the AUTHORS file distributed with this source
+- * distribution.
+- *
+- * This program is free software; you can redistribute it and/or
+- * modify it under the terms of the GNU General Public License
+- * as published by the Free Software Foundation; either version 3
+- * of the License, or (at your option) any later version.
+- *
+- * This program is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- * GNU General Public License for more details.
+- *
+- * You should have received a copy of the GNU General Public License
+- * along with this program; if not, write to the Free Software
+- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+- *
+- */
+-
+-// Based on the xoreos code of the same name, which is in turn
+-// based on the RawStream code of ScummVM (GPLv3+ and GPLv2+,
+-// respectively).
+-
+ #ifndef AUDIOSTREAM_H
+ #define AUDIOSTREAM_H
+-
+ #include "types.h"
+-
+-/**
+- * Generic audio input stream. Subclasses of this are used to feed arbitrary
+- * sampled audio data into smushplay's audio mixer.
+- */
+-class AudioStream {
+-public:
+-	virtual ~AudioStream() {}
+-
+-	/**
+-	 * Fill the given buffer with up to numSamples samples. Returns the actual
+-	 * number of samples read, or -1 if a critical error occurred (note: you
+-	 * *must* check if this value is less than what you requested, this can
+-	 * happen when the stream is fully used up).
+-	 *
+-	 * Data has to be in native endianess, 16 bit per sample, signed. For stereo
+-	 * stream, buffer will be filled with interleaved left and right channel
+-	 * samples, starting with a left sample. Furthermore, the samples in the
+-	 * left and right are summed up. So if you request 4 samples from a stereo
+-	 * stream, you will get a total of two left channel and two right channel
+-	 * samples.
+-	 */
+-	virtual int readBuffer(int16 *buffer, const int numSamples) = 0;
+-
+-	/** The number of channels in the stream */
+-	virtual int getChannels() const = 0;
+-
+-	/** Sample rate of the stream. */
+-	virtual int getRate() const = 0;
+-
+-	/**
+-	 * End of data reached? If this returns true, it means that at this
+-	 * time there is no data available in the stream. However there may be
+-	 * more data in the future.
+-	 * This is used by e.g. a rate converter to decide whether to keep on
+-	 * converting data or stop.
+-	 */
+-	virtual bool endOfData() const = 0;
+-
+-	/**
+-	 * End of stream reached? If this returns true, it means that all data
+-	 * in this stream is used up and no additional data will appear in it
+-	 * in the future.
+-	 * This is used by the mixer to decide whether a given stream shall be
+-	 * removed from the list of active streams (and thus be destroyed).
+-	 * By default this maps to endOfData()
+-	 */
+-	virtual bool endOfStream() const { return endOfData(); }
+-};
+-
++class AudioStream { public: virtual ~AudioStream(){} };
+ class QueuingAudioStream : public AudioStream {
+ public:
+-	/**
+-	 * Queue an audio stream for playback. This stream plays all queued
+-	 * streams, in the order they were queued. If disposeAfterUse is set to
+-	 * true, then the queued stream is deleted after all data
+-	 * contained in it has been played.
+-	 */
+-	virtual void queueAudioStream(AudioStream *audStream, bool disposeAfterUse = true) = 0;
+-
+-	/**
+-	 * Mark this stream as finished. That is, signal that no further data
+-	 * will be queued to it. Only after this has been done can this
+-	 * stream ever 'end'.
+-	 */
+-	virtual void finish() = 0;
+-
+-	/**
+-	 * Return the number of streams still queued for playback (including
+-	 * the currently playing stream).
+-	 */
+-	virtual uint32 getQueuedStreamCount() const = 0;
++    QueuingAudioStream(uint32, bool) {}
++    void queueAudioStream(AudioStream*, bool=false) {}
++    void queueBuffer(byte*, uint32, bool, uint32) {}
++    bool isStereo() const { return false; }
++    int getChannels() const { return 1; }
++    uint32 getRate() const { return 22050; }
++    uint numQueuedStreams() const { return 0; }
++    void finish() {}
+ };
+-
+-/**
+- * Factory function for an QueuingAudioStream.
+- */
+-QueuingAudioStream *makeQueuingAudioStream(int rate, int channels);
+-
++static inline QueuingAudioStream* makeQueuingAudioStream(uint32 rate, bool stereo) { return new QueuingAudioStream(rate, stereo); }
++static inline AudioStream* makeRawMemoryStream(byte*, uint32, uint32, int) { return (AudioStream*)0; }
++enum { FLAG_UNSIGNED=1, FLAG_16BITS=2, FLAG_LITTLE_ENDIAN=4, FLAG_STEREO=8 };
++static inline AudioStream* makePCMStream(byte*, uint32, uint32, int, int) { return (AudioStream*)0; }
++static inline void decompressVIMA(const byte*, int16*, int, void*) {}
++static inline void initVIMA(uint16*) {}
+ #endif
+diff --git a/blocky16.cpp b/blocky16.cpp
+index 9799ccb..121af71 100644
+--- a/blocky16.cpp
++++ b/blocky16.cpp
+@@ -24,7 +24,16 @@
+ 
+ #include <stdio.h>
+ #include <string.h>
+-#include <SDL_endian.h>
++#include <stdint.h>
++#ifndef SDL_BYTEORDER
++#define SDL_LIL_ENDIAN 1234
++#define SDL_BIG_ENDIAN 4321
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++#define SDL_BYTEORDER SDL_BIG_ENDIAN
++#else
++#define SDL_BYTEORDER SDL_LIL_ENDIAN
++#endif
++#endif
+ #include "blocky16.h"
+ #include "util.h"
+ 
+diff --git a/graphicsman.h b/graphicsman.h
+index 7423ffc..e005b1a 100644
+--- a/graphicsman.h
++++ b/graphicsman.h
+@@ -25,21 +25,45 @@
+ 
+ #include "types.h"
+ 
+-struct SDL_Surface;
+-
+ class GraphicsManager {
+ public:
+-	GraphicsManager();
+-	~GraphicsManager();
+-
+-	bool init(uint width, uint height, bool highColor);
+-	void blit(const byte *ptr, uint x, uint y, uint width, uint height, uint pitch);
+-	void update();
+-	void setPalette(const byte *ptr, uint start, uint count);
++	GraphicsManager():_buf(0),_w(0),_h(0),_pitch(0),_highColor(false),_palRgb(0){}
++	~GraphicsManager(){ delete[] _buf; delete[] _palRgb; }
+ 
++	bool init(uint width, uint height, bool highColor) {
++		_w=width; _h=height; _highColor=highColor; _pitch = highColor ? width*2 : width;
++		_buf = new byte[_pitch*_h]();
++		_palRgb = new byte[256*3]();
++		return true;
++	}
++	void blit(const byte *ptr, uint x, uint y, uint width, uint height, uint pitch) {
++		if (!_buf) return;
++		for (uint row=0; row<height; row++) {
++			if (y+row >= _h) break;
++			uint copyW = width;
++			if (x+copyW > _w) copyW = _w > x ? _w-x : 0;
++			if (copyW == 0) continue;
++			byte* dst = _buf + (y+row)*_pitch + x*(_highColor?2:1);
++			const byte* src = ptr + row*pitch;
++			for (uint i=0;i<copyW*(_highColor?2:1);i++) dst[i]=src[i];
++		}
++	}
++	void update() {}
++	void setPalette(const byte *ptr, uint start, uint count) {
++		if (!_palRgb) return;
++		for (uint i=0;i<count*3;i++) _palRgb[(start*3)+i]=ptr[i];
++	}
++	const byte* pixels() const { return _buf; }
++	uint width() const { return _w; }
++	uint height() const { return _h; }
++	uint pitchBytes() const { return _pitch; }
++	bool highColor() const { return _highColor; }
++	const byte* palette() const { return _palRgb; }
+ private:
+-	SDL_Surface *_mainScreen;
+-	SDL_Surface *_workingScreen;
++	byte* _buf;
++	uint _w,_h,_pitch;
++	bool _highColor;
++	byte* _palRgb;
+ };
+ 
+ #endif
+diff --git a/smushchannel.h b/smushchannel.h
+index 17995ca..56716a5 100644
+--- a/smushchannel.h
++++ b/smushchannel.h
+@@ -1,97 +1,40 @@
+-/* smushplay - A simple LucasArts SMUSH video player
+- *
+- * smushplay is the legal property of its developers, whose names can be
+- * found in the AUTHORS file distributed with this source
+- * distribution.
+- *
+- * This program is free software; you can redistribute it and/or
+- * modify it under the terms of the GNU General Public License
+- * as published by the Free Software Foundation; either version 3
+- * of the License, or (at your option) any later version.
+- *
+- * This program is distributed in the hope that it will be useful,
+- * but WITHOUT ANY WARRANTY; without even the implied warranty of
+- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+- * GNU General Public License for more details.
+- *
+- * You should have received a copy of the GNU General Public License
+- * along with this program; if not, write to the Free Software
+- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
+- *
+- */
+-
+-// Partially based on ScummVM's SmushChannel code (GPLv2+)
+-
+ #ifndef SMUSHCHANNEL_H
+ #define SMUSHCHANNEL_H
+-
+-#include "audioman.h"
+ #include "types.h"
+-
+-class AudioManager;
+-class QueuingAudioStream;
+-
++class SeekableReadStream;
+ class SMUSHChannel {
+ public:
+-	SMUSHChannel(AudioManager *audio, uint track, uint maxFrames);
+-	virtual ~SMUSHChannel();
+-	void appendData(uint index, byte *data, uint32 size);
+-	virtual void setVolume(uint volume);
+-	void setBalance(int8 balance);
+-	virtual bool done() const;
+-
+-protected:
+-	uint _track;
+-	uint _maxFrames;
+-	byte _volume;
+-	int8 _balance;
+-
+-	byte *_data;
+-	uint32 _dataSize, _dataConsumed;
+-	uint32 _totalDataUsed, _totalDataSize;
+-	int _index;
+-
+-	AudioManager *_audio;
+-	QueuingAudioStream *_stream;
+-	void startStream();
+-
+-	virtual void update() = 0;
+-
+-private:
+-	AudioHandle _handle;
++    SMUSHChannel(uint32, uint32) {}
++    virtual ~SMUSHChannel() {}
++    virtual void setParameters(uint32,int32,int32,int32,int32,int32) {}
++    virtual bool isTerminated() const { return true; }
++    virtual void processBuffer() {}
++    virtual void getOutput(int16*, uint32) {}
++    virtual void appendData(SeekableReadStream*, uint32) {}
++    virtual void appendData(uint32, const byte*, uint32) {}
++    virtual void setVolume(int32) {}
++    virtual void setBalance(int32) {}
++    virtual void setPan(int32) {}
++    virtual bool isFailed() const { return false; }
++    virtual void feedDecoder(const byte*, uint32) {}
+ };
+-
+ class SAUDChannel : public SMUSHChannel {
+ public:
+-	SAUDChannel(AudioManager *audio, uint track, uint maxFrames, uint rate);
+-
+-protected:
+-	void update();
+-
+-private:
+-	void readHeader();
+-	void queueSamples();
+-
+-	uint _rate;
++    SAUDChannel(uint32 id, uint32 rate):SMUSHChannel(id,rate){}
++    SAUDChannel(void*, uint32, uint32):SMUSHChannel(0,0){}
++    SAUDChannel(void*, uint32, uint32, uint32):SMUSHChannel(0,0){}
++    SAUDChannel(void*, uint32, uint32, int):SMUSHChannel(0,0){}
++    void setParameters(uint32,int32,int32,int32,int32,int32) override {}
++    void appendData(SeekableReadStream*, uint32) override {}
+ };
+-
+ class IMuseChannel : public SMUSHChannel {
+ public:
+-	IMuseChannel(AudioManager *audio, uint track, uint maxFrames);
+-
+-	void setVolume(uint volume);
+-
+-protected:
+-	void update();
+-
+-private:
+-	void readHeader();
+-	void queueSamples();
+-	void decode12(const byte *src, int16 *dst, uint32 size);
+-
+-	uint _bitsPerSample;
+-	uint _rate;
+-	uint _channels;
++    IMuseChannel(uint32 id, uint32 rate):SMUSHChannel(id,rate){}
++    IMuseChannel(void*, uint32, uint32):SMUSHChannel(0,0){}
++    IMuseChannel(void*, uint32, int):SMUSHChannel(0,0){}
++    void setParameters(uint32,int32,int32,int32,int32,int32) override {}
++    void appendData(SeekableReadStream*, uint32, bool) {}
++    void appendData(uint32, const byte*, uint32) override {}
++    void setVolume(int32) override {}
+ };
+-
+ #endif
+diff --git a/smushvideo.cpp b/smushvideo.cpp
+index bff6446..6289556 100644
+--- a/smushvideo.cpp
++++ b/smushvideo.cpp
+@@ -23,8 +23,19 @@
+ // Based on the ScummVM and ResidualVM SMUSH code (GPLv2+ and LGPL v2.1,
+ // respectively).
+ 
+-#include <SDL.h>
+-#include <SDL_endian.h>
++#include <stdint.h>
++#include <string.h>
++#include <stdlib.h>
++#include <stdio.h>
++#ifndef SDL_BYTEORDER
++#define SDL_LIL_ENDIAN 1234
++#define SDL_BIG_ENDIAN 4321
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++#define SDL_BYTEORDER SDL_BIG_ENDIAN
++#else
++#define SDL_BYTEORDER SDL_LIL_ENDIAN
++#endif
++#endif
+ #include <zlib.h>
+ #include "audioman.h"
+ #include "audiostream.h"
+@@ -32,12 +43,11 @@
+ #include "codec37.h"
+ #include "codec47.h"
+ #include "codec48.h"
+-#include "pcm.h"
+ #include "smushchannel.h"
+ #include "smushvideo.h"
++#include <SDL3/SDL.h>
+ #include "stream.h"
+ #include "util.h"
+-#include "vima.h"
+ 
+ // OVERALL STATUS:
+ // Basic parsing achieved
+@@ -224,7 +234,7 @@ void SMUSHVideo::play(GraphicsManager &gfx) {
+ 
+ 		SDL_Event event;
+ 		while (SDL_PollEvent(&event))
+-			if (event.type == SDL_QUIT)
++			if (event.type == SDL_EVENT_QUIT)
+ 				return;
+ 
+ 		SDL_Delay(10);
+@@ -233,6 +243,72 @@ void SMUSHVideo::play(GraphicsManager &gfx) {
+ 	printf("Done!\n");
+ }
+ 
++int SMUSHVideo::playCallback(int (*callback)(const SmushImagePort* image, void* ud), void* ud) {
++	if (!isLoaded())
++		return 1;
++	GraphicsManager gfx;
++	if (!gfx.init(getWidth(), getHeight(), isHighColor())) {
++		fprintf(stderr, "[smush] gfx init failed\n");
++		return 1;
++	}
++	if (!isHighColor())
++		gfx.setPalette(_palette, 0, 256);
++
++	uint32 startTime = SDL_GetTicks();
++	uint curFrame = 0;
++	uint8_t* rgb565 = NULL;
++	if (!isHighColor())
++		rgb565 = new uint8_t[getWidth() * getHeight() * 2];
++
++	while (curFrame < _frameCount) {
++		uint32 now = (uint32)SDL_GetTicks();
++		uint32 target = startTime + getNextFrameTime(curFrame);
++		if (now < target) {
++			SDL_Delay((target - now) > 10 ? 10 : (target - now));
++			SDL_Event event;
++			while (SDL_PollEvent(&event)) { (void)event; }
++			continue;
++		}
++		if (!handleFrame(gfx)) {
++			fprintf(stderr, "[smush] frame decode failed at %u\n", curFrame);
++			break;
++		}
++		SmushImagePort img;
++		img.width = gfx.width();
++		img.height = gfx.height();
++		img.unk1 = 2;
++		img.unk2 = 16;
++		if (gfx.highColor()) {
++			img.data = (uint8_t*)gfx.pixels();
++			img.rowSize = gfx.pitchBytes();
++		} else {
++			const byte* pal = gfx.palette();
++			const byte* src = gfx.pixels();
++			for (uint y=0;y<img.height;y++) {
++				const byte* srow = src + y*gfx.pitchBytes();
++				uint16_t* drow = (uint16_t*)(rgb565 + y*img.width*2);
++				for (uint x=0;x<img.width;x++) {
++					byte idx = srow[x];
++					uint8_t r = pal[idx*3+0];
++					uint8_t g = pal[idx*3+1];
++					uint8_t b = pal[idx*3+2];
++					drow[x] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
++				}
++			}
++			img.data = rgb565;
++			img.rowSize = img.width * 2;
++		}
++		if (callback) {
++			int skip = callback(&img, ud);
++			if (skip) break;
++		}
++		curFrame++;
++	}
++
++	delete[] rgb565;
++	return 0;
++}
++
+ bool SMUSHVideo::readHeader() {
+ 	uint32 tag = _file->readUint32BE();
+ 	uint32 size = _file->readUint32BE();
+diff --git a/smushvideo.h b/smushvideo.h
+index 8b34054..6104968 100644
+--- a/smushvideo.h
++++ b/smushvideo.h
+@@ -47,6 +47,18 @@ struct SMUSHTrackHandle {
+ 
+ bool operator<(const SMUSHTrackHandle &handle1, const SMUSHTrackHandle &handle2);
+ 
++#ifndef SMUSH_PORT_H
++/* Keep in sync with swe1r-recomp/src/Port/smush/smush_port.h */
++struct SmushImagePort {
++	uint8_t* data;
++	uint32_t width;
++	uint32_t height;
++	uint32_t unk1;
++	uint32_t unk2;
++	uint32_t rowSize;
++};
++#endif
++
+ class SMUSHVideo {
+ public:
+ 	SMUSHVideo(AudioManager &audio);
+@@ -56,6 +68,7 @@ public:
+ 	void close();
+ 	bool isLoaded() const { return _file != 0; }
+ 	void play(GraphicsManager &gfx);
++	int playCallback(int (*callback)(const SmushImagePort* image, void* ud), void* ud);
+ 
+ 	bool isHighColor() const;
+ 	uint getWidth() const;
+diff --git a/stream.cpp b/stream.cpp
+index 135dfa1..dd40e9d 100644
+--- a/stream.cpp
++++ b/stream.cpp
+@@ -27,6 +27,7 @@
+ #include <string>
+ #include <zlib.h>
+ #include "stream.h"
++#include <cstring>
+ 
+ #if ZLIB_VERNUM < 0x1204
+ #error Version 1.2.0.4 or newer of zlib is required for this code
+@@ -149,8 +150,66 @@ bool StdioStream::flush() {
+ 	return fflush(_handle) == 0;
+ }
+ 
++#include <string.h>
++#include <ctype.h>
++#include <sys/stat.h>
++#include <dirent.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++static char *smush_strdup(const char *s){ size_t n=strlen(s); char *r=(char*)malloc(n+1); if(r) memcpy(r,s,n+1); return r; }
++
++static FILE *fopen_case_insensitive_smush(const char *path) {
++    FILE *f = fopen(path, "rb");
++    if (f) return f;
++    char *tmp = smush_strdup(path);
++    if (!tmp) return NULL;
++    for (char *p = tmp; *p; p++) if (*p == '\\') *p = '/';
++    char *p = tmp;
++    char resolved[1024];
++    size_t rlen = 0;
++    if (*p == '/') { resolved[rlen++] = '/'; resolved[rlen] = 0; while (*p == '/') p++; }
++    else { resolved[0] = '.'; resolved[1] = 0; rlen = 1; }
++    while (*p) {
++        char *slash = strchr(p, '/');
++        size_t len = slash ? (size_t)(slash - p) : strlen(p);
++        char comp[256];
++        if (len >= sizeof(comp)) { free(tmp); return NULL; }
++        memcpy(comp, p, len); comp[len] = 0;
++        if (len == 0 || (len == 1 && comp[0] == '.')) { /* skip */ }
++        else {
++            char cand[1024];
++            snprintf(cand, sizeof(cand), "%s/%s", resolved, comp);
++            struct stat st;
++            if (stat(cand, &st) == 0) {
++                strncpy(resolved, cand, sizeof(resolved)-1); resolved[sizeof(resolved)-1]=0; rlen=strlen(resolved);
++            } else {
++                DIR *dir = opendir(resolved);
++                int found = 0;
++                if (dir) {
++                    struct dirent *de;
++                    while ((de = readdir(dir)) != NULL) {
++                        if (strcasecmp(de->d_name, comp) == 0) {
++                            snprintf(cand, sizeof(cand), "%s/%s", resolved, de->d_name);
++                            strncpy(resolved, cand, sizeof(resolved)-1); resolved[sizeof(resolved)-1]=0; rlen=strlen(resolved);
++                            found = 1; break;
++                        }
++                    }
++                    closedir(dir);
++                }
++                if (!found) { /* append as-is */ snprintf(cand, sizeof(cand), "%s/%s", resolved, comp); strncpy(resolved, cand, sizeof(resolved)-1); resolved[sizeof(resolved)-1]=0; }
++            }
++        }
++        if (!slash) break;
++        p = slash + 1;
++    }
++    f = fopen(resolved, "rb");
++    free(tmp);
++    return f;
++}
++
+ SeekableReadStream *createReadStream(const char *pathName) {
+-	FILE *file = fopen(pathName, "rb");
++	FILE *file = fopen_case_insensitive_smush(pathName);
+ 
+ 	if (!file)
+ 		return 0;
+diff --git a/types.h b/types.h
+index e2f4a2e..8492d04 100644
+--- a/types.h
++++ b/types.h
+@@ -23,15 +23,15 @@
+ #ifndef TYPES_H
+ #define TYPES_H
+ 
+-#include <SDL_stdinc.h>
++#include <stdint.h>
+ 
+ typedef unsigned int uint;
+ 
+-typedef Sint8 int8;
+-typedef Uint8 byte;
+-typedef Sint16 int16;
+-typedef Uint16 uint16;
+-typedef Sint32 int32;
+-typedef Uint32 uint32;
++typedef int8_t int8;
++typedef uint8_t byte;
++typedef int16_t int16;
++typedef uint16_t uint16;
++typedef int32_t int32;
++typedef uint32_t uint32;
+ 
+ #endif
+diff --git a/util.cpp b/util.cpp
+index b650913..0d275ae 100644
+--- a/util.cpp
++++ b/util.cpp
+@@ -22,7 +22,16 @@
+ 
+ // Partially based on ScummVM utility/endian functions (GPLv2+)
+ 
+-#include <SDL_endian.h>
++#include <stdint.h>
++#ifndef SDL_BYTEORDER
++#define SDL_LIL_ENDIAN 1234
++#define SDL_BIG_ENDIAN 4321
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++#define SDL_BYTEORDER SDL_BIG_ENDIAN
++#else
++#define SDL_BYTEORDER SDL_LIL_ENDIAN
++#endif
++#endif
+ #include "util.h"
+ 
+ uint16 READ_LE_UINT16(const void *ptr) {
+diff --git a/util.h b/util.h
+index dcf4961..8a5b249 100644
+--- a/util.h
++++ b/util.h
+@@ -25,7 +25,16 @@
+ #ifndef UTIL_H
+ #define UTIL_H
+ 
+-#include <SDL_endian.h>
++#include <stdint.h>
++#ifndef SDL_BYTEORDER
++#define SDL_LIL_ENDIAN 1234
++#define SDL_BIG_ENDIAN 4321
++#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
++#define SDL_BYTEORDER SDL_BIG_ENDIAN
++#else
++#define SDL_BYTEORDER SDL_LIL_ENDIAN
++#endif
++#endif
+ #include "types.h"
+ 
+ #define ARRAYSIZE(x) ((int)(sizeof(x) / sizeof(x[0])))
