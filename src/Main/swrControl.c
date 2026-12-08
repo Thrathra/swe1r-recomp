@@ -356,6 +356,12 @@ RETAIL_FP void swrControl_ProcessInputs(void)
     short steerX;
     short steerY;
 
+    /* Port: clear sticky accept/cancel edges; re-set below if a new edge is detected.
+     * Sticky edges survive the ProcessInputs->UI frame-order mismatch. */
+    swrControl_acceptPressedEdge = 0;
+    swrControl_cancelPressedEdge = 0;
+    swrControl_menuAcceptPressedEdge = 0;
+
     stdControl_ReadControls();
     memset(JoystickButtonPressedInput, 0, swrControl_buttonInputBytes);
     swrControl_brakeIsAnalog = 0;
@@ -551,8 +557,12 @@ RETAIL_FP void swrControl_ProcessInputs(void)
             int accept = swrControl_PollAccept(-1);
             int cancel = swrControl_PollCancel(-1);
             if (cancel != 0 && accept != 0) accept = 0;
-            swrControl_acceptPressedEdge = (swrControl_acceptHeldPrev == 0 && accept != 0) ? 1 : 0;
-            swrControl_cancelPressedEdge = (swrControl_cancelHeldPrev == 0 && cancel != 0) ? 1 : 0;
+            {
+                int newAcceptEdge = (swrControl_acceptHeldPrev == 0 && accept != 0) ? 1 : 0;
+                int newCancelEdge = (swrControl_cancelHeldPrev == 0 && cancel != 0) ? 1 : 0;
+                if (newAcceptEdge) swrControl_acceptPressedEdge = 1;
+                if (newCancelEdge) swrControl_cancelPressedEdge = 1;
+            }
             swrControl_acceptReleasedEdge = 0;
             swrControl_cancelReleasedEdge = 0;
             swrControl_acceptHeldPrev = accept;
@@ -562,7 +572,8 @@ RETAIL_FP void swrControl_ProcessInputs(void)
             /* menuAcceptPressedEdge excludes mouse (original behavior) */
             {
                 int acceptNoMouse = swrControl_PollAccept(swrConfig_DEVICE_MOUSE);
-                swrControl_menuAcceptPressedEdge = (swrControl_menuAcceptHeldPrev == 0 && acceptNoMouse != 0) ? 1 : 0;
+                int newMenuAccept = (swrControl_menuAcceptHeldPrev == 0 && acceptNoMouse != 0) ? 1 : 0;
+                if (newMenuAccept) swrControl_menuAcceptPressedEdge = 1;
                 swrControl_menuAcceptHeldPrev = acceptNoMouse;
             }
         }
@@ -574,8 +585,12 @@ RETAIL_FP void swrControl_ProcessInputs(void)
     if (cancel != 0 && accept != 0) {
         accept = 0;
     }
-    swrControl_acceptPressedEdge = (swrControl_acceptHeldPrev == 0 && accept != 0) ? 1 : 0;
-    swrControl_cancelPressedEdge = (swrControl_cancelHeldPrev == 0 && cancel != 0) ? 1 : 0;
+    {
+        int newAcceptEdge = (swrControl_acceptHeldPrev == 0 && accept != 0) ? 1 : 0;
+        int newCancelEdge = (swrControl_cancelHeldPrev == 0 && cancel != 0) ? 1 : 0;
+        if (newAcceptEdge) swrControl_acceptPressedEdge = 1; /* sticky until UI consumes */
+        if (newCancelEdge) swrControl_cancelPressedEdge = 1;
+    }
     swrControl_acceptReleasedEdge = (swrControl_acceptUpPrev == 0 && accept == 0) ? 1 : 0;
     swrControl_cancelReleasedEdge = (swrControl_cancelUpPrev == 0 && cancel == 0) ? 1 : 0;
     swrControl_acceptHeldPrev = accept;

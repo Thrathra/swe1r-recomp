@@ -1823,6 +1823,8 @@ void swrUI_ProcessMouse(void)
     }
     if (swrSprite_IsCursorVisible()) {
         swrUI_UpdateMouseState();
+        if (swrControl_acceptPressedEdge != 0)
+            fprintf(stderr, "[ui] after UpdateMouseState edge=%d suppress=%x textEntry=%d\n", swrControl_acceptPressedEdge, swrUI_inputSuppressFlags, swrUI_textEntryActive);
         if (swrUI_inputSuppressFlags & swrUI_INPUT_SUPPRESS_MOUSE_FRAME) {
             swrUI_inputSuppressFlags &= ~swrUI_INPUT_SUPPRESS_MOUSE_FRAME;
             return;
@@ -2209,7 +2211,7 @@ int swrUI_ButtonProc(swrUI_unk* ui, unsigned int msg, void* param, int param2)
         swrUI_SetHighlightState(1, ui, 1, 0, 1);
         return swrUI_DefaultElementProc(ui, msg, param, param2);
     case swrUI_MSG_MOUSE_UP:
-        if (swrUI_ElementContainsPoint(ui, (int)param, param2))
+        if (swrUI_ElementContainsPoint(ui, (int)param, param2) || swrUI_IsElementFocused(ui))
             swrUI_SetHighlightState(1, ui, 0, 1, 1);
         swrSound_PlayUISound(0x54);
         return swrUI_DefaultElementProc(ui, msg, param, param2);
@@ -2222,16 +2224,7 @@ int swrUI_ButtonProc(swrUI_unk* ui, unsigned int msg, void* param, int param2)
             return swrUI_DefaultElementProc(ui, msg, param, param2);
         }
         break;
-    case swrUI_MSG_KEY_DOWN:
-        if ((int)(uintptr_t)param == 0x0D /* VK_RETURN */ || (int)(uintptr_t)param == 0x20 /* VK_SPACE */) {
-            swrUI_SetHighlightState(1, ui, 0, 1, 1);
-            swrSound_PlayUISound(0x54);
-            /* prevent poll-edge path from also activating this same press */
-            swrControl_acceptPressedEdge = 0;
-            swrControl_acceptHeldPrev = 1;
-            return 1;
-        }
-        return swrUI_DefaultElementProc(ui, msg, param, param2);
+    // port: removed KEY_DOWN Enter/Space hack (caused repeated activations / bad page pushes)
     case swrUI_MSG_UPDATE:
         rect[0] = ui->x;
         rect[1] = ui->y;
