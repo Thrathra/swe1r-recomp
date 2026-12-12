@@ -27,7 +27,14 @@ if (NOT PYTHON_EXECUTABLE)
 endif()
 
 option(SWR_STANDALONE_OWNED_GUARDED "Diagnostic: every owned global ends at a guard page (finds reads/writes past it)" OFF)
-option(SWR_PORT_LINUX "Build the Linux/SDL3 port (SDL3 GPU)" OFF)
+option(SWR_PORT_LINUX "Build the SDL3 port (SDL3 GPU). Kept name for compat; works on Linux/Windows/macOS." OFF)
+option(SWR_PORT "Build the SDL3 port (SDL3 GPU)" OFF)
+option(SWR_PORT_32BIT "Build port as 32-bit (recommended for retail code model)" ON)
+
+if(SWR_PORT)
+    set(SWR_PORT_LINUX ON CACHE BOOL "" FORCE)
+endif()
+
 
 # globals.h/globals.c from data_symbols.syms
 add_custom_command(
@@ -104,10 +111,22 @@ add_executable(swr_global_sizes ${OWNED_SIZES_C})
 add_dependencies(swr_global_sizes generate_global_h)
 target_link_libraries(swr_global_sizes PRIVATE swe1r_globals)
 target_include_directories(swr_global_sizes PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/generated)
-if(SWR_PORT_LINUX)
+if(SWR_PORT_LINUX OR SWR_PORT)
     target_include_directories(swr_global_sizes PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/Port/compat)
-    target_compile_options(swr_global_sizes PRIVATE -m32 -fshort-wchar -march=pentiumpro -mfpmath=387)
-    target_link_options(swr_global_sizes PRIVATE -m32)
+    if(MSVC)
+        target_compile_options(swr_global_sizes PRIVATE /Zc:wchar_t-)
+    else()
+        set(_PORT_ARCH_FLAGS)
+        if(SWR_PORT_32BIT)
+            list(APPEND _PORT_ARCH_FLAGS -m32)
+        endif()
+        target_compile_options(swr_global_sizes PRIVATE ${_PORT_ARCH_FLAGS} -fshort-wchar)
+        # x86-specific tuning for retail 32-bit code model
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "i.86|x86|X86|i386|i686|AMD64|x86_64" AND SWR_PORT_32BIT)
+            target_compile_options(swr_global_sizes PRIVATE -march=pentiumpro -mfpmath=387)
+        endif()
+        target_link_options(swr_global_sizes PRIVATE ${_PORT_ARCH_FLAGS})
+    endif()
 endif()
 add_custom_command(OUTPUT ${OWNED_DIR}/globals_owned.h ${OWNED_DIR}/globals_owned.c
     COMMAND swr_global_sizes > ${OWNED_DIR}/global_sizes.txt
@@ -123,7 +142,7 @@ add_custom_target(generate_owned_globals DEPENDS ${OWNED_DIR}/globals_owned.h ${
 # Keeps each canary right after its block (see gen_owned_globals.py).
 set_source_files_properties(${OWNED_DIR}/globals_owned.c PROPERTIES COMPILE_OPTIONS "-fno-toplevel-reorder;-fno-common")
 
-if(SWR_PORT_LINUX)
+if(SWR_PORT_LINUX OR SWR_PORT)
     # POSIX/Linux port: SDL3 window/input + fake DDraw/D3D backed by SDL3 GPU.
     set(PORT_SOURCES ${SOURCES})
     list(REMOVE_ITEM PORT_SOURCES
@@ -173,15 +192,69 @@ if(SWR_PORT_LINUX)
     target_compile_definitions(swe1r_port PRIVATE
         GLFW_INCLUDE_NONE=1 SWR_STANDALONE=1 SWR_DATA_RELOC=1 SWR_GLOBALS_OWNED=1
         SWR_PORT_LINUX=1
-        _GNU_SOURCE)
-    target_compile_options(swe1r_port PRIVATE
-        -m32 -g -fshort-wchar -march=pentiumpro -mfpmath=387
-        -Wno-multichar -Werror=incompatible-pointer-types -Werror=implicit-function-declaration)
-    target_link_options(swe1r_port PRIVATE -m32)
+        $<$<NOT:$<PLATFORM_ID:Windows>>:_GNU_SOURCE>)
 
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
-    target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 m dl pthread z)
+    if(MSVC)
+        target_compile_options(swe1r_port PRIVATE /W3 /Zc:wchar_t-)
+    else()
+        set(_PORT_ARCH_FLAGS)
+        if(SWR_PORT_32BIT)
+            list(APPEND _PORT_ARCH_FLAGS -m32)
+        endif()
+        target_compile_options(swe1r_port PRIVATE
+            ${_PORT_ARCH_FLAGS} -g -fshort-wchar
+            -Wno-multichar -Werror=incompatible-pointer-types -Werror=implicit-function-declaration)
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "i.86|x86|X86|i386|i686|AMD64|x86_64" AND SWR_PORT_32BIT)
+            target_compile_options(swe1r_port PRIVATE -march=pentiumpro -mfpmath=387)
+        endif()
+        target_link_options(swe1r_port PRIVATE ${_PORT_ARCH_FLAGS})
+    endif()
+
+    # Prefer pkg-config for 32-bit/multiarch Linux builds (find_package may locate 64-bit SDL3).
+    set(_SDL3_TARGET "")
+    if(SWR_PORT_32BIT AND NOT WIN32 AND NOT APPLE)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
+        set(_SDL3_TARGET PkgConfig::SDL3)
+    else()
+        find_package(SDL3 QUIET CONFIG)
+        if(TARGET SDL3::SDL3)
+            set(_SDL3_TARGET SDL3::SDL3)
+        else()
+            find_package(PkgConfig REQUIRED)
+            pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
+            set(_SDL3_TARGET PkgConfig::SDL3)
+        endif()
+    endif()
+
+    set(_PORT_LIBS swe1r_globals ${_SDL3_TARGET} m)
+    if(SWR_PORT_32BIT AND NOT WIN32 AND NOT APPLE)
+        # 32-bit multilib: prefer pkg-config to avoid 64-bit libs
+        find_package(PkgConfig QUIET)
+        if(PKG_CONFIG_FOUND)
+            pkg_check_modules(ZLIB32 QUIET IMPORTED_TARGET zlib)
+        endif()
+        if(TARGET PkgConfig::ZLIB32)
+            list(APPEND _PORT_LIBS PkgConfig::ZLIB32)
+        else()
+            list(APPEND _PORT_LIBS z)
+        endif()
+    else()
+        find_package(ZLIB QUIET)
+        if(ZLIB_FOUND)
+            list(APPEND _PORT_LIBS ZLIB::ZLIB)
+        else()
+            list(APPEND _PORT_LIBS z)
+        endif()
+    endif()
+
+    if(WIN32)
+        list(APPEND _PORT_LIBS ws2_32 winmm)
+    else()
+        list(APPEND _PORT_LIBS dl pthread)
+    endif()
+
+    target_link_libraries(swe1r_port PRIVATE ${_PORT_LIBS})
 else()
     file(GLOB STANDALONE_OWN standalone/*.c)
     add_executable(swe1r_standalone WIN32

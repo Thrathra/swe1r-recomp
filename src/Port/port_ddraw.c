@@ -3,10 +3,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
 #include <stddef.h>
 #include <math.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 #include "types.h"
 #include "globals.h"
@@ -115,18 +119,37 @@ static FakeSurface* make_surface(FakeDD* dd, int w, int h, int bpp, uint32_t cap
     size_t sz = (size_t)s->pitch * (size_t)h;
     if (sz < 4) sz = 4;
     /* Guard page immediately after buffer end to catch overruns. */
-    size_t pagesz = (size_t)sysconf(_SC_PAGESIZE);
-    size_t data_pages = ((sz + pagesz - 1) / pagesz) * pagesz;
-    size_t alloc = data_pages + pagesz;
-    uint8_t* base = (uint8_t*)mmap(NULL, alloc, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
-    if (base == MAP_FAILED) { base = (uint8_t*)calloc(1, sz); s->pixels = base; }
-    else {
-        mprotect(base + data_pages, pagesz, PROT_NONE);
-        /* place buffer so its end is exactly at the guard page boundary */
-        s->pixels = base + (data_pages - sz);
-        /* zero the usable region */
-        memset(s->pixels, 0, sz);
+#ifdef _WIN32
+    {
+        SYSTEM_INFO si; GetSystemInfo(&si);
+        size_t pagesz = (size_t)si.dwPageSize;
+        size_t data_pages = ((sz + pagesz - 1) / pagesz) * pagesz;
+        size_t alloc = data_pages + pagesz;
+        uint8_t* base = (uint8_t*)VirtualAlloc(NULL, alloc, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        if (!base) { base = (uint8_t*)calloc(1, sz); s->pixels = base; }
+        else {
+            DWORD oldProt = 0;
+            VirtualProtect(base + data_pages, pagesz, PAGE_NOACCESS, &oldProt);
+            s->pixels = base + (data_pages - sz);
+            memset(s->pixels, 0, sz);
+        }
     }
+#else
+    {
+        size_t pagesz = (size_t)sysconf(_SC_PAGESIZE);
+        size_t data_pages = ((sz + pagesz - 1) / pagesz) * pagesz;
+        size_t alloc = data_pages + pagesz;
+        uint8_t* base = (uint8_t*)mmap(NULL, alloc, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+        if (base == MAP_FAILED) { base = (uint8_t*)calloc(1, sz); s->pixels = base; }
+        else {
+            mprotect(base + data_pages, pagesz, PROT_NONE);
+            /* place buffer so its end is exactly at the guard page boundary */
+            s->pixels = base + (data_pages - sz);
+            /* zero the usable region */
+            memset(s->pixels, 0, sz);
+        }
+    }
+#endif
     return s;
 }
 

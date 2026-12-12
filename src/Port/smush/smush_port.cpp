@@ -17,7 +17,6 @@ extern "C" int port_smush_play(const char* filename, int (*callback)(const Smush
     audio.init();
     SMUSHVideo video(audio);
     if (!video.load(path)) {
-        fprintf(stderr, "[smush] failed to load '%s'\n", path);
         return 1;
     }
 

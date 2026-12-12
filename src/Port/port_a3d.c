@@ -5,7 +5,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include <pthread.h>
 
 #ifndef A3D_OK
 #define A3D_OK 0
@@ -42,7 +41,7 @@ typedef struct PortA3dSource {
     HANDLE eventHandle[8];
     int eventCount;
     uint32_t lastCursor;
-    pthread_mutex_t m;
+    /* mutex unused; global g_a3dMutex used */
 } PortA3dSource;
 
 static SDL_AudioDeviceID g_a3dDev = 0;
@@ -67,12 +66,11 @@ static void a3d_ensure_audio(void) {
     spec.channels = 2;
     spec.freq = 22050;
     g_a3dDev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
-    if (!g_a3dDev) { fprintf(stderr, "[a3d] SDL_OpenAudioDevice failed: %s\n", SDL_GetError()); return; }
+    if (!g_a3dDev) { return; }
     g_a3dStream = SDL_CreateAudioStream(&spec, &spec);
     if (g_a3dStream) SDL_BindAudioStream(g_a3dDev, g_a3dStream);
     SDL_ResumeAudioDevice(g_a3dDev);
     g_a3dMutex = SDL_CreateMutex();
-    fprintf(stderr, "[a3d] SDL3 audio initialized\n");
     a3d_start_mixer();
 }
 
@@ -244,7 +242,6 @@ static PortA3dSource* make_source(void) {
     s->fmt.wBitsPerSample = 16;
     s->fmt.nBlockAlign = 2;
     s->fmt.nAvgBytesPerSec = 44100;
-    pthread_mutex_init(&s->m, NULL);
     a3d_register_source(s);
     return s;
 }
@@ -353,7 +350,7 @@ static void a3d_fire_events(PortA3dSource* s, uint32_t oldPos, uint32_t newPos) 
     }
 }
 
-static void* a3d_mixer_thread(void* arg) {
+static int SDLCALL a3d_mixer_thread(void* arg) {
     (void)arg;
     for (;;) {
         SDL_Delay(20);
@@ -425,16 +422,17 @@ static void* a3d_mixer_thread(void* arg) {
         SDL_UnlockMutex(g_a3dMutex);
         SDL_PutAudioStreamData(g_a3dStream, mixbuf, samples * 2 * sizeof(int16_t));
     }
-    return NULL;
+    return 0;
 }
 
 static void a3d_start_mixer(void) {
     static int started = 0;
     if (started) return;
     started = 1;
-    pthread_t t;
-    pthread_create(&t, NULL, a3d_mixer_thread, NULL);
-    pthread_detach(t);
+    {
+        SDL_Thread* t = SDL_CreateThread(a3d_mixer_thread, "a3d_mixer", NULL);
+        if (t) SDL_DetachThread(t);
+    }
 }
 
 int a3d_RegisterAll(void) { return 0; }

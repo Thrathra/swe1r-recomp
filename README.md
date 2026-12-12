@@ -4,9 +4,11 @@ Star Wars Episode I: Racer (PC, 1999) rebuilt from its reverse-engineered source
 Windows executable, `swe1r_standalone.exe`. No retail code runs: every function is compiled from
 `src/`, the reimplementation maintained in [SW_RACER_RE](https://github.com/tim-tim707/SW_RACER_RE).
 
+This repo/branch also contains an in-progress SDL3 port target (`swe1r_port`) for Linux/Windows/macOS build plumbing (SDL3 window/input/audio + SDL3 GPU rendering). See `BUILD_PORT.md`.
+
 The game's initial data (the retail EXE's `.rdata` / `.data`) is C source too, in `src/data/`.
 Assets are **not** included: run it from an installed copy of the game, which provides `data/`
-and the DLLs it loads (Smush, IFORCE2, A3D). `SWEP1RCR.EXE` itself is not needed.
+and the DLLs it loads (Smush, IFORCE2, A3D). `SWEP1RCR.EXE` itself is not needed for the Windows standalone; the SDL3 port currently loads `SWEP1RCR.EXE` for raw data image/bootstrap.
 
 ## How it works
 
@@ -32,12 +34,24 @@ DDrawCompat or dgVoodoo in the game folder is recommended on modern Windows.
 
 ## Build
 
+### Windows standalone (original)
+
 Requirements: an i686 MinGW toolchain (WinLibs GCC 13.2 i686, or clang via
 `cmake/toolchains/clang-mingw-i686.cmake`), CMake >= 3.16, Python 3 with `jinja2`.
 
 ```
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
+```
+
+### SDL3 port (Linux/Windows/macOS)
+
+See `BUILD_PORT.md` for details. Quick Linux (i686 multilib) example:
+
+```sh
+PKG_CONFIG_PATH=/usr/lib32/pkgconfig \
+cmake -S . -B /tmp/swe1r-build -DSWR_PORT=ON -DPYTHON_EXECUTABLE=/usr/bin/python3
+cmake --build /tmp/swe1r-build -j4
 ```
 
 The generated sources (`src/generated/`) are produced by `scripts/GenerateHooks.py` and

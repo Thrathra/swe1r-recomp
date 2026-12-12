@@ -111,7 +111,6 @@ static void load_exe_into_image(const char* path)
     }
     free(file);
     free(buf);
-    fprintf(stderr, "[port] loaded data image from %s\n", path);
 }
 
 static void relocate_data_pointers(void)
@@ -313,7 +312,6 @@ static int stub_SmushStartup(void* hwnd, int unk) { (void)hwnd; (void)unk; retur
 static void stub_SmushSetVolume(int volume) { (void)volume; }
 static int stub_SmushPlay(const char* file, int flags, int a,int b,int c,int w,int h,int g,int i2, void* cb, int j,int k,int l) {
     (void)flags;(void)a;(void)b;(void)c;(void)w;(void)h;(void)g;(void)i2;(void)j;(void)k;(void)l;
-    fprintf(stderr, "[port] SmushPlay: %s\n", file ? file : "(null)");
     if (!file || !file[0]) return 1;
     typedef int (*SmushCb)(const SmushImagePort*);
     return port_smush_play(file, (SmushCb)cb);
@@ -344,7 +342,6 @@ int main(int argc, char** argv)
         load_exe_into_image(exe);
         free(exe);
     } else {
-        fprintf(stderr, "[port] SWEP1RCR.EXE not found in cwd; continuing with src/data + zeroed image (set SWR_EXE=...)\n");
     }
 
     hook_generated(hook_log);

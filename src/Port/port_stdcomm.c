@@ -174,7 +174,7 @@ DPID stdComm_CreatePlayer(wchar_t* const pPlayerName)
     name.lpszShortName = pPlayerName;
     name.lpszLongName = pPlayerName;
     hr = (*stdComm_pDirectPlay->lpVtbl->CreatePlayer)(stdComm_pDirectPlay, &id, &name, NULL, NULL, 0, 0);
-    if (hr != 0) fprintf(stderr, "[dplay] CreatePlayer failed hr=%d\n", (int)hr);
+    (void)hr;
     return id;
 }
 

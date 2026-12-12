@@ -9,7 +9,7 @@ This documents the Linux port target (`swe1r_port`) in `swe1r-recomp`.
 - Python 3
 - SDL3 (32-bit, pkg-config: `sdl3`)
 - zlib (32-bit)
-- SDL3 GPU backend available at runtime (typically Vulkan/Metal/D3D depending on platform; on Linux usually Vulkan)
+- SDL3 GPU backend available at runtime
 - pthread, dl, m (system)
 - Game data from the GOG install (`SWEP1RCR.EXE` + `data/`)
 
@@ -22,7 +22,7 @@ From `swe1r-recomp/`:
 ```sh
 PKG_CONFIG_PATH=/usr/lib32/pkgconfig \
   ~/.local/opt/cmake/bin/cmake -S . -B /tmp/swe1r-build \
-  -DSWR_PORT_LINUX=ON \
+  -DSWR_PORT=ON \
   -DPYTHON_EXECUTABLE=/usr/bin/python3
 
 cmake --build /tmp/swe1r-build -j4
@@ -77,6 +77,6 @@ Multiplayer (minimal TCP/IP LAN / direct-IP shim):
 ## Notes / current status
 
 - Port target is Linux i686, single-player-focused bring-up with a minimal multiplayer shim.
-- Rendering uses SDL3 GPU API (no direct Vulkan code/linking in the port target).
+- Rendering uses the SDL3 GPU API.
 - Smush videos are played through the patched `third_party/smushplay` submodule (patch in `third_party/patches/smushplay-port.patch`).
 - Multiplayer is a minimal LAN/direct-IP DirectPlay shim (not full DirectPlay compatibility/sync/reliability).

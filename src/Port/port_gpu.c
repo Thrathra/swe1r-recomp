@@ -118,7 +118,7 @@ static int ensure_rt(int w, int h)
     tci.sample_count = SDL_GPU_SAMPLECOUNT_1;
     tci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     s_rt = SDL_CreateGPUTexture(s_dev, &tci);
-    if (!s_rt) { fprintf(stderr, "[gpu] create rt failed: %s\n", SDL_GetError()); return 0; }
+    if (!s_rt) { return 0; }
 
     SDL_zero(tci);
     tci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -130,7 +130,7 @@ static int ensure_rt(int w, int h)
     tci.sample_count = SDL_GPU_SAMPLECOUNT_1;
     tci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
     s_depth = SDL_CreateGPUTexture(s_dev, &tci);
-    if (!s_depth) { fprintf(stderr, "[gpu] create depth failed: %s\n", SDL_GetError()); destroy_rt(); return 0; }
+    if (!s_depth) { destroy_rt(); return 0; }
     s_rtW = w; s_rtH = h;
     return 1;
 }
@@ -241,7 +241,6 @@ static SDL_GPUGraphicsPipeline* make_pipeline(bool blend, bool depthTest, bool d
     pci.target_info.depth_stencil_format = s_depthFormat;
 
     SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(s_dev, &pci);
-    if (!p) fprintf(stderr, "[gpu] pipeline create failed (blend=%d depthTest=%d depthWrite=%d): %s\n", (int)blend,(int)depthTest,(int)depthWrite, SDL_GetError());
     return p;
 }
 
@@ -271,11 +270,9 @@ int port_gpu_init(SDL_Window* window)
 
     s_dev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
     if (!s_dev) {
-        fprintf(stderr, "[gpu] SDL_CreateGPUDevice failed: %s\n", SDL_GetError());
         return 0;
     }
     if (!SDL_ClaimWindowForGPUDevice(s_dev, window)) {
-        fprintf(stderr, "[gpu] SDL_ClaimWindowForGPUDevice failed: %s\n", SDL_GetError());
         SDL_DestroyGPUDevice(s_dev); s_dev = NULL; return 0;
     }
 
@@ -289,7 +286,7 @@ int port_gpu_init(SDL_Window* window)
     sci.num_uniform_buffers = 1;
     sci.num_samplers = 0;
     s_vs = SDL_CreateGPUShader(s_dev, &sci);
-    if (!s_vs) { fprintf(stderr, "[gpu] vertex shader failed: %s\n", SDL_GetError()); return 0; }
+    if (!s_vs) { return 0; }
 
     SDL_zero(sci);
     sci.code = d3d_frag_spv;
@@ -300,7 +297,7 @@ int port_gpu_init(SDL_Window* window)
     sci.num_uniform_buffers = 1;
     sci.num_samplers = 1;
     s_fs = SDL_CreateGPUShader(s_dev, &sci);
-    if (!s_fs) { fprintf(stderr, "[gpu] fragment shader failed: %s\n", SDL_GetError()); return 0; }
+    if (!s_fs) { return 0; }
 
     if (!create_pipelines()) return 0;
 
@@ -313,14 +310,13 @@ int port_gpu_init(SDL_Window* window)
         si.address_mode_v = (i & 2) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         s_samplers[i] = SDL_CreateGPUSampler(s_dev, &si);
-        if (!s_samplers[i]) { fprintf(stderr, "[gpu] sampler create failed: %s\n", SDL_GetError()); return 0; }
+        if (!s_samplers[i]) { return 0; }
     }
 
     /* white texture */
     uint32_t white = 0xFFFFFFFFu;
     s_whiteTex = port_gpu_create_texture_rgba(&white, 1, 1, 4);
     s_vkOk = 1;
-    fprintf(stderr, "[gpu] SDL GPU initialized (%s)\n", SDL_GetGPUDeviceDriver(s_dev));
     return 1;
 }
 

@@ -144,18 +144,16 @@ HWND CreateWindowExA(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, D
     if (nHeight > 0) s_win_h = nHeight;
     if (!SDL_WasInit(SDL_INIT_VIDEO)) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK)) {
-            fprintf(stderr, "[port] SDL_Init failed: %s\n", SDL_GetError());
         }
     }
     if (!s_window) {
         Uint32 flags = SDL_WINDOW_RESIZABLE;
-        /* Try Vulkan window first; fall back to normal window for dummy/offscreen. */
+        /* Create window for SDL3 GPU rendering. */
         s_window = SDL_CreateWindow(lpWindowName ? lpWindowName : "SWE1R", s_win_w, s_win_h, flags | SDL_WINDOW_VULKAN);
         if (!s_window) {
             s_window = SDL_CreateWindow(lpWindowName ? lpWindowName : "SWE1R", s_win_w, s_win_h, flags);
         }
         if (!s_window) {
-            fprintf(stderr, "[port] SDL_CreateWindow failed: %s\n", SDL_GetError());
         }
     }
     return s_hwnd;
@@ -208,18 +206,16 @@ BOOL IsIconic(HWND hWnd) { (void)hWnd; return 0; }
 BOOL GetMenuItemInfoA(HMENU hmenu, UINT item, BOOL fByPosition, void* lpmii) { (void)hmenu; (void)item; (void)fByPosition; (void)lpmii; return 0; }
 BOOL SetMenuItemInfoA(HMENU hmenu, UINT item, BOOL fByPositon, const void* lpmii) { (void)hmenu; (void)item; (void)fByPositon; (void)lpmii; return 0; }
 
-BOOL PostQuitMessage(int nExitCode) { fprintf(stderr,"[port] PostQuitMessage(%d)\n", nExitCode); s_quit = 1; s_quit_code = nExitCode; push_msg(WM_QUIT, (WPARAM)nExitCode, 0); return 1; }
+BOOL PostQuitMessage(int nExitCode) { s_quit = 1; s_quit_code = nExitCode; push_msg(WM_QUIT, (WPARAM)nExitCode, 0); return 1; }
 
 LRESULT DefWindowProcA(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam)
 {
     (void)hWnd; (void)wParam; (void)lParam;
     switch (Msg) {
     case WM_CLOSE:
-        fprintf(stderr, "[port] DefWindowProcA WM_CLOSE\n");
         PostQuitMessage(0);
         return 0;
     case WM_DESTROY:
-        fprintf(stderr, "[port] DefWindowProcA WM_DESTROY\n");
         PostQuitMessage(0);
         return 0;
     default:
@@ -261,8 +257,6 @@ BOOL TranslateMessage(const MSG *lpMsg) { (void)lpMsg; return 0; }
 LRESULT DispatchMessageA(const MSG *lpMsg)
 {
     if (!lpMsg) return 0;
-    if (lpMsg->message == WM_DESTROY || lpMsg->message == WM_CLOSE || lpMsg->message == WM_QUIT)
-        fprintf(stderr, "[port] DispatchMessageA msg=%u (0x%x)\n", lpMsg->message, lpMsg->message);
     if (s_wndproc) return s_wndproc(lpMsg->hwnd, lpMsg->message, lpMsg->wParam, lpMsg->lParam);
     return DefWindowProcA(lpMsg->hwnd, lpMsg->message, lpMsg->wParam, lpMsg->lParam);
 }
@@ -276,7 +270,6 @@ LRESULT SendMessageA(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam)
 BOOL PostMessageA(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam)
 {
     (void)hWnd;
-    fprintf(stderr, "[port] PostMessageA msg=%u (0x%x)\n", Msg, Msg);
     push_msg(Msg, wParam, lParam);
     return 1;
 }

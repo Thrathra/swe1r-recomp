@@ -1,5 +1,5 @@
 diff --git a/audioman.cpp b/audioman.cpp
-index a17527f..e461dd8 100644
+index a17527f..5bd2d57 100644
 --- a/audioman.cpp
 +++ b/audioman.cpp
 @@ -1,248 +1,133 @@
@@ -67,7 +67,7 @@ index a17527f..e461dd8 100644
 +	spec.freq = _outRate;
 +	_dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
 +	if (!_dev) {
-+		fprintf(stderr, "[smush] SDL_OpenAudioDevice failed: %s\n", SDL_GetError());
++		/* silenced */;
  		return false;
 -
 -	if (_spec.channels != 2 || _spec.format != AUDIO_S16SYS)
@@ -77,7 +77,7 @@ index a17527f..e461dd8 100644
 +	}
 +	_sdlStream = SDL_CreateAudioStream(&spec, &spec);
 +	if (!_sdlStream) {
-+		fprintf(stderr, "[smush] SDL_CreateAudioStream failed: %s\n", SDL_GetError());
++		/* silenced */;
 +		SDL_CloseAudioDevice(_dev); _dev = 0; return false;
 +	}
 +	SDL_BindAudioStream(_dev, _sdlStream);
@@ -486,7 +486,7 @@ index 31da796..a4199c4 100644
  	return samplesDecoded;
  }
 diff --git a/blocky16.cpp b/blocky16.cpp
-index 9799ccb..121af71 100644
+index 9799ccb..5f5217c 100644
 --- a/blocky16.cpp
 +++ b/blocky16.cpp
 @@ -24,7 +24,16 @@
@@ -506,6 +506,41 @@ index 9799ccb..121af71 100644
 +#endif
  #include "blocky16.h"
  #include "util.h"
+ 
+@@ -730,7 +739,7 @@ void Blocky16::decode(byte *dst, const byte *src) {
+ 			((uint16 *)_curBuf)[i] = READ_LE_UINT16(gfx_data + i * 2);
+ 		break;
+ 	case 1:
+-		fprintf(stderr, "Blocky16: Unimplemented proc 1\n");
++		/* silenced */;
+ 		return;
+ 	case 2:
+ 		if (seq_nb == _prevSeqNb + 1) {
+@@ -757,7 +766,7 @@ void Blocky16::decode(byte *dst, const byte *src) {
+ 		break;
+ 	}
+ 	case 7:
+-		fprintf(stderr, "Blocky16: Unimplemented proc 7\n");
++		/* silenced */;
+ 		return;
+ 	case 8: {
+ 		bompInit(gfx_data);
+diff --git a/codec48.cpp b/codec48.cpp
+index 95e79c7..30d7cdf 100644
+--- a/codec48.cpp
++++ b/codec48.cpp
+@@ -110,10 +110,10 @@ bool Codec48Decoder::decode(byte *dst, const byte *src) {
+ 		break;
+ 	case 5:
+ 		// Some other encoding, but it's unused. (Good)
+-		printf("WARNING: codec 48 frame type 5 encountered! Please report!\n");
++		/* silenced */;
+ 		break;
+ 	default:
+-		printf("Unknown codec 48 frame type %d\n", src[0]);
++		/* silenced */;
+ 		break;
+ 	}
  
 diff --git a/graphicsman.h b/graphicsman.h
 index 7423ffc..e005b1a 100644
@@ -569,7 +604,7 @@ index 7423ffc..e005b1a 100644
  
  #endif
 diff --git a/imusechannel.cpp b/imusechannel.cpp
-index 255e35b..3424c25 100644
+index 255e35b..023ef1c 100644
 --- a/imusechannel.cpp
 +++ b/imusechannel.cpp
 @@ -23,7 +23,17 @@
@@ -591,8 +626,44 @@ index 255e35b..3424c25 100644
  #include "audiostream.h"
  #include "pcm.h"
  #include "smushchannel.h"
+@@ -42,7 +52,7 @@ void IMuseChannel::setVolume(uint volume) {
+ 	} else if (volume >= 300 && volume <= 363) {
+ 		volume = volume * 2 - 600;
+ 	} else {
+-		fprintf(stderr, "IMuseChannel::setVolume(): bad flags: %d", volume);
++		/* silenced */;
+ 		volume = 127;
+ 	}
+ 
+@@ -67,7 +77,7 @@ void IMuseChannel::readHeader() {
+ 	uint32 dataConsumed = 0;
+ 
+ 	if (READ_BE_UINT32(ptr) != MKTAG('i', 'M', 'U', 'S')) {
+-		fprintf(stderr, "Failed to find iMuse header\n");
++		/* silenced */;
+ 		return;
+ 	}
+ 
+@@ -75,7 +85,7 @@ void IMuseChannel::readHeader() {
+ 	dataConsumed += 8;
+ 
+ 	if (READ_BE_UINT32(ptr) != MKTAG('M', 'A', 'P', ' ')) {
+-		fprintf(stderr, "Failed to find iMuse map\n");
++		/* silenced */;
+ 		return;
+ 	}
+ 
+@@ -114,7 +124,7 @@ void IMuseChannel::readHeader() {
+ 			assert(subSize == 4);
+ 			break;
+ 		default:
+-			fprintf(stderr, "Unknown iMuse MAP tag '%c%c%c%c'\n", LISTTAG(subTag));
++			/* silenced */;
+ 		}
+ 
+ 		ptr += subSize;
 diff --git a/smushchannel.cpp b/smushchannel.cpp
-index 864292a..38c30c2 100644
+index 864292a..d8a0d16 100644
 --- a/smushchannel.cpp
 +++ b/smushchannel.cpp
 @@ -23,6 +23,7 @@
@@ -603,8 +674,77 @@ index 864292a..38c30c2 100644
  #include "audiostream.h"
  #include "smushchannel.h"
  
+@@ -58,7 +59,7 @@ void SMUSHChannel::appendData(uint index, byte *data, uint32 size) {
+ 		return;
+ 
+ 	if (_index + 1 != (int)index)
+-		fprintf(stderr, "Invalid SMUSH channel index (%d, should be %d)\n", index, _index + 1);
++		/* silenced */;
+ 
+ 	_index = index;
+ 
+diff --git a/smushplay.cpp b/smushplay.cpp
+index 04e794a..f42a18e 100644
+--- a/smushplay.cpp
++++ b/smushplay.cpp
+@@ -38,17 +38,17 @@ int __stdcall WinMain(HINSTANCE /*hInst*/, HINSTANCE /*hPrevInst*/,  LPSTR /*lpC
+ #endif
+ 
+ void printUsage(const char *appName) {
+-	printf("Usage: %s <video>\n", appName);
++	/* silenced */;
+ }
+ 
+ #define SMUSHPLAY_VERSION "0.0.1"
+ 
+ int main(int argc, char **argv) {
+-	printf("\nsmushplay " SMUSHPLAY_VERSION " - SMUSH v1/v2 Player\n");
+-	printf("Plays LucasArts SMUSH videos\n");
+-	printf("Written by Matthew Hoops (clone2727)\n");
+-	printf("Based on ScummVM and ResidualVM's SMUSH player\n");
+-	printf("See COPYING for the license\n\n");
++	/* silenced */;
++	/* silenced */;
++	/* silenced */;
++	/* silenced */;
++	/* silenced */;
+ 
+ 	if (argc < 2) {
+ 		printUsage(argv[0]);
+@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
+ 	}
+ 
+ 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) < 0) {
+-		fprintf(stderr, "Failed to initialize SDL\n");
++		/* silenced */;
+ 		return 1;
+ 	}
+ 
+@@ -65,19 +65,19 @@ int main(int argc, char **argv) {
+ 	// Initialize audio here
+ 	AudioManager audio;
+ 	if (!audio.init()) {
+-		fprintf(stderr, "Failed to initialize SDL audio\n");
++		/* silenced */;
+ 		return 1;
+ 	}
+ 
+ 	SMUSHVideo video(audio);
+ 	if (!video.load(argv[1])) {
+-		fprintf(stderr, "Failed to play file '%s'\n", argv[1]);
++		/* silenced */;
+ 		return 1;
+ 	}
+ 
+ 	GraphicsManager gfx;
+ 	if (!gfx.init(video.getWidth(), video.getHeight(), video.isHighColor())) {
+-		fprintf(stderr, "Failed to initialize SDL screen\n");
++		/* silenced */;
+ 		return 1;
+ 	}
+ 
 diff --git a/smushvideo.cpp b/smushvideo.cpp
-index bff6446..50552a3 100644
+index bff6446..726b885 100644
 --- a/smushvideo.cpp
 +++ b/smushvideo.cpp
 @@ -23,8 +23,19 @@
@@ -637,17 +777,72 @@ index bff6446..50552a3 100644
  #include "stream.h"
  #include "util.h"
  #include "vima.h"
-@@ -213,7 +225,8 @@ void SMUSHVideo::play(GraphicsManager &gfx) {
+@@ -92,11 +104,11 @@ bool SMUSHVideo::load(const char *fileName) {
+ 
+ 	_mainTag = _file->readUint32BE();
+ 	if (_mainTag == MKTAG('S', 'A', 'U', 'D')) {
+-		fprintf(stderr, "Standalone SMUSH audio files not supported atm\n");
++		/* silenced */;
+ 		close();
+ 		return false;
+ 	} else if (_mainTag != MKTAG('A', 'N', 'I', 'M') && _mainTag != MKTAG('S', 'A', 'N', 'M')) {
+-		fprintf(stderr, "Not a valid SMUSH FourCC\n");
++		/* silenced */;
+ 		close();
+ 		return false;
+ 	}
+@@ -104,27 +116,27 @@ bool SMUSHVideo::load(const char *fileName) {
+ 	_file->readUint32BE(); // file size
+ 
+ 	if (!readHeader()) {
+-		fprintf(stderr, "Problem while reading SMUSH header\n");
++		/* silenced */;
+ 		close();
+ 		return false;
+ 	}
+ 
+-	printf("'%s' Details:\n", fileName);
+-	printf("\tSMUSH Tag: '%c%c%c%c'\n", LISTTAG(_mainTag));
+-	printf("\tFrame Count: %d\n", _frameCount);
+-	printf("\tWidth: %d\n", _width);
+-	printf("\tHeight: %d\n", _height);
++	/* silenced */;
++	/* silenced */;
++	/* silenced */;
++	/* silenced */;
++	/* silenced */;
+ 	if (_mainTag == MKTAG('A', 'N', 'I', 'M')) {
+-		printf("\tVersion: %d\n", _version);
++		/* silenced */;
+ 		if (_version == 2) {
+-			printf("\tFrame Rate: %d\n", _frameRate);
+-			printf("\tAudio Rate: %dHz\n", _audioRate);
++			/* silenced */;
++			/* silenced */;
+ 		}
+ 	} else {
+ 		printf("\tFrame Rate: %d\n", (int)(1000000.0f / _frameRate + 0.5f)); // approximate
+ 		if (_audioRate != 0) {
+-			printf("\tAudio Rate: %dHz\n", _audioRate);
+-			printf("\tAudio Channels: %d\n", _audioChannels);
++			/* silenced */;
++			/* silenced */;
+ 		}
+ 	}
+ 
+@@ -213,8 +225,9 @@ void SMUSHVideo::play(GraphicsManager &gfx) {
  
  	while (curFrame < _frameCount) {
  		if (SDL_GetTicks() > startTime + getNextFrameTime(curFrame)) {
 -			if (!handleFrame(gfx)) {
+-				fprintf(stderr, "Problem during frame decode\n");
 +			_audio->pump();
 +		if (!handleFrame(gfx)) {
- 				fprintf(stderr, "Problem during frame decode\n");
++				/* silenced */;
  				return;
  			}
-@@ -224,7 +237,7 @@ void SMUSHVideo::play(GraphicsManager &gfx) {
+ 
+@@ -224,13 +237,80 @@ void SMUSHVideo::play(GraphicsManager &gfx) {
  
  		SDL_Event event;
  		while (SDL_PollEvent(&event))
@@ -656,16 +851,18 @@ index bff6446..50552a3 100644
  				return;
  
  		SDL_Delay(10);
-@@ -233,6 +246,73 @@ void SMUSHVideo::play(GraphicsManager &gfx) {
- 	printf("Done!\n");
- }
+ 	}
  
+-	printf("Done!\n");
++	/* silenced */;
++}
++
 +int SMUSHVideo::playCallback(int (*callback)(const SmushImagePort* image, void* ud), void* ud) {
 +	if (!isLoaded())
 +		return 1;
 +	GraphicsManager gfx;
 +	if (!gfx.init(getWidth(), getHeight(), isHighColor())) {
-+		fprintf(stderr, "[smush] gfx init failed\n");
++		/* silenced */;
 +		return 1;
 +	}
 +	if (!isHighColor())
@@ -688,7 +885,7 @@ index bff6446..50552a3 100644
 +			continue;
 +		}
 +		if (!handleFrame(gfx)) {
-+			fprintf(stderr, "[smush] frame decode failed at %u\n", curFrame);
++			/* silenced */;
 +			break;
 +		}
 +		SmushImagePort img;
@@ -725,11 +922,210 @@ index bff6446..50552a3 100644
 +
 +	delete[] rgb565;
 +	return 0;
-+}
-+
+ }
+ 
  bool SMUSHVideo::readHeader() {
- 	uint32 tag = _file->readUint32BE();
- 	uint32 size = _file->readUint32BE();
+@@ -251,7 +331,7 @@ bool SMUSHVideo::readHeader() {
+ 		if (_version == 2) {
+ 			// This seems to be the only difference between v1 and v2
+ 			if (size < 0x312) {
+-				fprintf(stderr, "ANIM v2 without extended header\n");
++				/* silenced */;
+ 				return false;
+ 			}
+ 
+@@ -282,7 +362,7 @@ bool SMUSHVideo::readHeader() {
+ 		return readFrameHeader();
+ 	}
+ 
+-	fprintf(stderr, "Unknown SMUSH header type '%c%c%c%c'\n", LISTTAG(tag));
++	/* silenced */;
+ 	return false;
+ }
+ 
+@@ -312,7 +392,7 @@ bool SMUSHVideo::handleFrame(GraphicsManager &gfx) {
+ 
+ 		if (_file->eos()) {
+ 			// HACK: L2PLAY.ANM from Rebel Assault seems to have an unaligned FOBJ :/
+-			fprintf(stderr, "Unexpected end of file!\n");
++			/* silenced */;
+ 			return false;
+ 		}
+ 
+@@ -379,7 +459,7 @@ bool SMUSHVideo::handleFrame(GraphicsManager &gfx) {
+ 			break;
+ 		default:
+ 			// TODO: Other types
+-			printf("\tSub Type: '%c%c%c%c'\n", LISTTAG(subType));
++			/* silenced */;
+ 		}
+ 
+ 		if (!result)
+@@ -397,7 +477,7 @@ bool SMUSHVideo::handleNewPalette(GraphicsManager &gfx, uint32 size) {
+ 	// Load a new palette
+ 
+ 	if (size < 256 * 3) {
+-		fprintf(stderr, "Bad NPAL chunk\n");
++		/* silenced */;
+ 		return false;
+ 	}
+ 
+@@ -442,7 +522,7 @@ bool SMUSHVideo::handleDeltaPalette(GraphicsManager &gfx, uint32 size) {
+ 		return true;
+ 	}
+ 
+-	fprintf(stderr, "Bad XPAL chunk (%d)\n", size);
++	/* silenced */;
+ 	return false;
+ }
+ 
+@@ -465,7 +545,7 @@ bool SMUSHVideo::handleFrameObject(GraphicsManager &gfx, SeekableReadStream *str
+ 	// Decode a frame object
+ 
+ 	if (isHighColor()) {
+-		fprintf(stderr, "Frame object chunk in 16bpp video\n");
++		/* silenced */;
+ 		return false;
+ 	}
+ 
+@@ -487,12 +567,12 @@ bool SMUSHVideo::handleFrameObject(GraphicsManager &gfx, SeekableReadStream *str
+ 		// We ignore left/top for these codecs
+ 		if (width != _width || height != _height) {
+ 			// FIXME: The Dig's SQ1.SAN also has extra large frames (seem broken)
+-			fprintf(stderr, "Modified codec %d coordinates %d, %d\n", codec, width, height);
++			/* silenced */;
+ 			return true;
+ 		}
+ 	} else if (left < 0 || top < 0 || left + width > (int)_width || top + height > (int)_height) {
+ 		// TODO: We should be drawing partial frames
+-		fprintf(stderr, "Bad codec %d coordinates %d, %d, %d, %d\n", codec, left, top, width, height);
++		/* silenced */;
+ 		return true;
+ 	}
+ 
+@@ -504,15 +584,15 @@ bool SMUSHVideo::handleFrameObject(GraphicsManager &gfx, SeekableReadStream *str
+ 	case 2:
+ 		// TODO: Used by Rebel Assault
+ 		// Think it's basically codec1
+-		printf("Unhandled codec 2 frame object\n");
++		/* silenced */;
+ 		break;
+ 	case 4:
+ 		// TODO: Used by Rebel Assault
+-		printf("Unhandled codec 4 frame object\n");
++		/* silenced */;
+ 		break;
+ 	case 5:
+ 		// TODO: Used by Rebel Assault
+-		printf("Unhandled codec 5 frame object\n");
++		/* silenced */;
+ 		break;
+ 	case 21:
+ 	//case 44:
+@@ -521,7 +601,7 @@ bool SMUSHVideo::handleFrameObject(GraphicsManager &gfx, SeekableReadStream *str
+ 	case 23:
+ 		// TODO: Used by Rebel Assault, Rebel Assault II, and Mortimer
+ 		// Used for the blue transparent overlays
+-		printf("Unhandled codec 23 frame object\n");
++		/* silenced */;
+ 		break;
+ 	case 31:
+ 		decodeCodec31(stream, left, top, width, height);
+@@ -531,11 +611,11 @@ bool SMUSHVideo::handleFrameObject(GraphicsManager &gfx, SeekableReadStream *str
+ 		break;
+ 	case 33:
+ 		// TODO: Used by Rebel Assault Sega CD
+-		printf("Unhandled codec 33 frame object\n");
++		/* silenced */;
+ 		break;
+ 	case 34:
+ 		// TODO: Used by Rebel Assault Sega CD
+-		printf("Unhandled codec 34 frame object\n");
++		/* silenced */;
+ 		break;
+ 	case 37: {
+ 		byte *ptr = new byte[size];
+@@ -549,7 +629,7 @@ bool SMUSHVideo::handleFrameObject(GraphicsManager &gfx, SeekableReadStream *str
+ 		} break;
+ 	case 45:
+ 		// TODO: Used by RA2's 14PLAY.SAN
+-		printf("Unhandled codec 45 frame object\n");
++		/* silenced */;
+ 		break;
+ 	case 47: {
+ 		// The original "blocky" codec
+@@ -577,7 +657,7 @@ bool SMUSHVideo::handleFrameObject(GraphicsManager &gfx, SeekableReadStream *str
+ 	default:
+ 		// TODO: Lots of other Rebel Assault ones
+ 		// They look like a terrible compression
+-		fprintf(stderr, "Unknown codec %d\n", codec);
++		/* silenced */;
+ 		//return false;
+ 		break;
+ 	}
+@@ -724,7 +804,7 @@ bool SMUSHVideo::handleSoundFrame(uint32 type, uint32 size) {
+ 		_audioTracks[handle] = track;
+ 	} else if (!track) {
+ 		// Some Rebel Assault videos are doing this. Seems to be harmless, though.
+-		fprintf(stderr, "WARNING: Failed to find audio track (%d, %d, %d)\n", trackID, index, maxFrames);
++		/* silenced */;
+ 		return true;
+ 	}
+ 
+@@ -783,7 +863,7 @@ bool SMUSHVideo::readFrameHeader() {
+ 			subSize = 12;
+ 			break;
+ 		default:
+-			fprintf(stderr, "Invalid SANM frame header type '%c%c%c%c'\n", LISTTAG(subType));
++			/* silenced */;
+ 			result = false;
+ 		}
+ 
+@@ -854,7 +934,7 @@ bool SMUSHVideo::bufferIMuseAudio(uint32 size, uint16 trackFlags) {
+ 	} else if ((trackFlags >= 300) && (trackFlags <= 363)) {
+ 		trackID += 600;
+ 	} else {
+-		fprintf(stderr, "SMUSHVideo::bufferIMuseAudio(): bad track flags: %d\n", trackFlags);
++		/* silenced */;
+ 		return false;
+ 	}
+ 
+@@ -964,7 +1044,7 @@ bool SMUSHVideo::bufferIACTAudio(uint32 size) {
+ 
+ bool SMUSHVideo::handleGhost(uint32 size) {
+ 	if (size != 12) {
+-		fprintf(stderr, "Invalid ghost chunk (%d)\n", size);
++		/* silenced */;
+ 		return false;
+ 	}
+ 
+@@ -1026,7 +1106,7 @@ void SMUSHVideo::decodeCodec21(SeekableReadStream *stream, int left, int top, ui
+ 
+ bool SMUSHVideo::handleBlocky16(GraphicsManager &gfx, uint32 size) {
+ 	if (!isHighColor()) {
+-		fprintf(stderr, "Blocky16 chunk in 8bpp video\n");
++		/* silenced */;
+ 		return false;
+ 	}
+ 
+@@ -1083,7 +1163,7 @@ bool SMUSHVideo::detectFrameSize() {
+ 
+ 			if (_file->eos()) {
+ 				// HACK: L2PLAY.ANM from Rebel Assault seems to have an unaligned FOBJ :/
+-				fprintf(stderr, "Unexpected end of file!\n");
++				/* silenced */;
+ 				return false;
+ 			}
+ 
+@@ -1230,7 +1310,7 @@ SeekableReadStream *SMUSHVideo::decompressZlibFrameObject(uint32 size) {
+ 	_file->read(compressedData, compressedSize);
+ 
+ 	if (uncompress(decompressedData, &decompressedSize, compressedData, compressedSize) != Z_OK) {
+-		fprintf(stderr, "Failed to decompress zlib frame object\n");
++		/* silenced */;
+ 		delete[] decompressedData;
+ 		delete[] compressedData;
+ 		return 0;
 diff --git a/smushvideo.h b/smushvideo.h
 index 8b34054..6104968 100644
 --- a/smushvideo.h
@@ -762,7 +1158,7 @@ index 8b34054..6104968 100644
  	bool isHighColor() const;
  	uint getWidth() const;
 diff --git a/stream.cpp b/stream.cpp
-index 135dfa1..dd40e9d 100644
+index 135dfa1..18c932c 100644
 --- a/stream.cpp
 +++ b/stream.cpp
 @@ -27,6 +27,7 @@
@@ -841,6 +1237,15 @@ index 135dfa1..dd40e9d 100644
  
  	if (!file)
  		return 0;
+@@ -276,7 +335,7 @@ public:
+ 			// To search backward, we have to restart the whole decompression
+ 			// from the start of the file. A rather wasteful operation, best
+ 			// to avoid it. :/
+-			fprintf(stderr, "Backward seeking in GZipReadStream detected\n");
++			/* silenced */;
+ 
+ 			_pos = 0;
+ 			_wrapped->seek(0, SEEK_SET);
 diff --git a/types.h b/types.h
 index e2f4a2e..8492d04 100644
 --- a/types.h

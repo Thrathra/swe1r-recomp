@@ -1821,8 +1821,6 @@ void swrUI_ProcessMouse(void)
     }
     if (swrSprite_IsCursorVisible()) {
         swrUI_UpdateMouseState();
-        if (swrControl_acceptPressedEdge != 0)
-            fprintf(stderr, "[ui] after UpdateMouseState edge=%d suppress=%x textEntry=%d\n", swrControl_acceptPressedEdge, swrUI_inputSuppressFlags, swrUI_textEntryActive);
         if (swrUI_inputSuppressFlags & swrUI_INPUT_SUPPRESS_MOUSE_FRAME) {
             swrUI_inputSuppressFlags &= ~swrUI_INPUT_SUPPRESS_MOUSE_FRAME;
             return;

@@ -1713,15 +1713,12 @@ int swrMultiplayer_IsAvailable(void)
 #else
     /* Port: DirectPlay is provided by the Linux shim; skip Windows/IPX probe. */
     if (stdComm_Startup() == 0) {
-        fprintf(stderr, "[dplay] IsAvailable: stdComm_Startup failed\n");
         return 0;
     }
     if (swrMultiplayer_Initialize() == 0) {
-        fprintf(stderr, "[dplay] IsAvailable: swrMultiplayer_Initialize failed (numConnections=%d)\n", stdComm_GetNumConnections());
         stdComm_Shutdown();
         return 0;
     }
-    fprintf(stderr, "[dplay] IsAvailable: ok\n");
     swrMultiplayer_Shutdown();
     stdComm_Shutdown();
     return 1;

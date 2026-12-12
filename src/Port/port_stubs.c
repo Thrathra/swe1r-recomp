@@ -4,14 +4,25 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <sys/time.h>
 #include <time.h>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <direct.h>
+#else
+#include <sys/time.h>
 #include <unistd.h>
+#endif
 
 #include "types.h"
 #include "globals.h"
+#include <SDL3/SDL.h>
 
 /* ---- time / debug ---- */
+#ifndef _WIN32
 DWORD timeGetTime(void)
 {
     struct timespec ts;
@@ -20,10 +31,11 @@ DWORD timeGetTime(void)
 }
 
 DWORD GetTickCount(void) { return timeGetTime(); }
+#endif
 
 void OutputDebugStringA(LPCSTR s)
 {
-    if (s) fprintf(stderr, "[debug] %s", s);
+    (void)s;
 }
 
 void DebugBreak(void) { /* no-op on port */ }
@@ -32,13 +44,12 @@ void DebugBreak(void) { /* no-op on port */ }
 int MessageBoxA(HWND hWnd, LPCSTR lpText, LPCSTR lpCaption, UINT uType)
 {
     (void)hWnd; (void)uType;
-    fprintf(stderr, "[MessageBox] %s: %s\n", lpCaption ? lpCaption : "", lpText ? lpText : "");
     return IDOK;
 }
 
 BOOL GetComputerNameA(LPSTR lpBuffer, LPDWORD nSize)
 {
-    const char* name = "linux";
+    const char* name = "swe1r";
     if (!lpBuffer || !nSize) return 0;
     size_t len = strlen(name);
     if (*nSize <= len) return 0;
@@ -162,7 +173,11 @@ HANDLE CreateThread(LPSECURITY_ATTRIBUTES lpThreadAttributes, SIZE_T dwStackSize
     return (HANDLE)t;
 }
 
-void ExitThread(DWORD dwExitCode) { (void)dwExitCode; pthread_exit(NULL); }
+void ExitThread(DWORD dwExitCode) { (void)dwExitCode;
+#ifndef _WIN32
+    pthread_exit(NULL);
+#endif
+}
 DWORD ResumeThread(HANDLE hThread) { (void)hThread; return 1; }
 DWORD SuspendThread(HANDLE hThread) { (void)hThread; return 1; }
 BOOL TerminateThread(HANDLE hThread, DWORD dwExitCode) { (void)hThread; (void)dwExitCode; return 1; }
@@ -170,10 +185,14 @@ BOOL TerminateThread(HANDLE hThread, DWORD dwExitCode) { (void)hThread; (void)dw
 
 void Sleep(DWORD dwMilliseconds)
 {
+#ifdef _WIN32
+    SDL_Delay(dwMilliseconds);
+#else
     struct timespec ts;
     ts.tv_sec = dwMilliseconds / 1000;
     ts.tv_nsec = (long)(dwMilliseconds % 1000) * 1000000L;
     nanosleep(&ts, NULL);
+#endif
 }
 
 UINT WinExec(LPCSTR lpCmdLine, UINT uCmdShow)
@@ -221,7 +240,11 @@ BOOL CreateDirectoryA(LPCSTR lpPathName, LPSECURITY_ATTRIBUTES lpSecurityAttribu
 {
     (void)lpSecurityAttributes;
     if (!lpPathName) return 0;
+#ifdef _WIN32
+    return _mkdir(lpPathName) == 0;
+#else
     return mkdir(lpPathName, 0755) == 0;
+#endif
 }
 
 BOOL DeleteFileA(LPCSTR lpFileName)

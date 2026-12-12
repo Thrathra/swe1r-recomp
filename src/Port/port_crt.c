@@ -1,5 +1,4 @@
 #include <ctype.h>
-#include <dirent.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -8,8 +7,28 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 #include <wctype.h>
+
+#ifdef _WIN32
+#include <io.h>
+#include <direct.h>
+#include <windows.h>
+#define close _close
+#define open _open
+#define read _read
+#define write _write
+#define lseek _lseek
+#define stat _stat
+#define fstat _fstat
+#define unlink _unlink
+#define strdup _strdup
+#ifndef S_ISDIR
+#define S_ISDIR(m) (((m) & _S_IFMT) == _S_IFDIR)
+#endif
+#else
+#include <dirent.h>
+#include <unistd.h>
+#endif
 
 #include "types.h"
 
@@ -51,7 +70,6 @@ int c_rand(void) { c_holdrand = c_holdrand * 214013UL + 2531011UL; return (int)(
 
 void c__amsg_exit(int status, const char* msg)
 {
-    fprintf(stderr, "_amsg_exit(%d): %s\n", status, msg ? msg : "");
     exit(255);
 }
 

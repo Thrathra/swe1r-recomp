@@ -7,13 +7,29 @@
 #include <stdio.h>
 #include <wchar.h>
 
-#ifdef SWR_PORT_LINUX
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <io.h>
+#define close closesocket
+typedef int socklen_t;
+static int dp_socket_init(void){ static int inited=0; if(!inited){ WSADATA w; WSAStartup(MAKEWORD(2,2),&w); inited=1;} return 1; }
+static void dp_set_nonblock(int s){ u_long m=1; ioctlsocket((SOCKET)s, FIONBIO, &m); }
+#ifndef inet_aton
+static int inet_aton(const char* cp, struct in_addr* inp){ if(!cp||!inp) return 0; inp->s_addr = inet_addr(cp); return inp->s_addr != INADDR_NONE; }
+#endif
+#else
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+static int dp_socket_init(void){ return 1; }
+static void dp_set_nonblock(int s){ fcntl(s, F_SETFL, fcntl(s,F_GETFL,0) | O_NONBLOCK); }
 #endif
 
 /* Minimal Linux DirectPlay4 shim (TCP/IP LAN / direct-IP).
@@ -71,7 +87,7 @@ struct PortDP {
     DPID nextPlayerId;
     PortMsg* head;
     PortMsg* tail;
-#ifdef SWR_PORT_LINUX
+#if 1 /* port networking */
     int sock;           /* UDP socket */
     uint16_t port;
     struct sockaddr_in peer; /* for join: host addr; for host: last peer */
@@ -110,7 +126,7 @@ static HRESULT __stdcall dp_Close(IDirectPlay4* This)
     PortMsg* m=dp->head;
     while(m){ PortMsg* n=m->next; free(m->data); free(m); m=n; }
     dp->head=dp->tail=NULL;
-#ifdef SWR_PORT_LINUX
+#if 1 /* port networking */
     if (dp->sock >= 0) { close(dp->sock); dp->sock = -1; }
 #endif
     dp->open = 0; dp->isHost = 0; dp->hasPeer = 0; memset(dp->players,0,sizeof(dp->players));
@@ -262,38 +278,38 @@ static size_t dp_wcstombs(char* dst, const wchar_t* src, size_t n)
     return i;
 }
 
-#ifdef SWR_PORT_LINUX
 static const char* dp_prompt_host_ip(void)
 {
     static char ipbuf[128];
     const char* env = getenv("SWR_DP_HOST");
-    FILE* f;
-    char cmd[512];
-    const char* const cmds[] = {
-        "zenity --entry --title='SWE1R LAN' --text='Enter host IP address:' 2>/dev/null",
-        "kdialog --inputbox 'Enter host IP address:' '127.0.0.1' 2>/dev/null",
-        "yad --entry --title='SWE1R LAN' --text='Enter host IP address:' 2>/dev/null",
-        NULL
-    };
-    int i;
     if (env && *env) return env;
-    for (i = 0; cmds[i]; i++) {
-        f = popen(cmds[i], "r");
-        if (!f) continue;
-        if (fgets(ipbuf, sizeof(ipbuf), f)) {
-            size_t n = strlen(ipbuf);
-            while (n > 0 && (ipbuf[n-1]=='\n' || ipbuf[n-1]=='\r' || ipbuf[n-1]==' ')) ipbuf[--n]=0;
-            pclose(f);
-            if (n > 0) {
-                fprintf(stderr, "[dplay] host IP from dialog: %s\n", ipbuf);
-                return ipbuf;
+#if !defined(_WIN32)
+    {
+        FILE* f;
+        const char* const cmds[] = {
+            "zenity --entry --title='SWE1R LAN' --text='Enter host IP address:' 2>/dev/null",
+            "kdialog --inputbox 'Enter host IP address:' '127.0.0.1' 2>/dev/null",
+            "yad --entry --title='SWE1R LAN' --text='Enter host IP address:' 2>/dev/null",
+            NULL
+        };
+        int i;
+        for (i = 0; cmds[i]; i++) {
+            f = popen(cmds[i], "r");
+            if (!f) continue;
+            if (fgets(ipbuf, sizeof(ipbuf), f)) {
+                size_t n = strlen(ipbuf);
+                while (n > 0 && (ipbuf[n-1]=='\n' || ipbuf[n-1]=='\r' || ipbuf[n-1]==' ')) ipbuf[--n]=0;
+                pclose(f);
+                if (n > 0) {
+                    return ipbuf;
+                }
+            } else {
+                pclose(f);
             }
-        } else {
-            pclose(f);
         }
     }
+#endif
     /* terminal fallback */
-    fprintf(stderr, "[dplay] Enter host IP address (default 127.0.0.1): ");
     fflush(stderr);
     if (fgets(ipbuf, sizeof(ipbuf), stdin)) {
         size_t n = strlen(ipbuf);
@@ -305,11 +321,13 @@ static const char* dp_prompt_host_ip(void)
 
 static int dp_make_socket(uint16_t port)
 {
-    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    int s;
     int one = 1;
     struct sockaddr_in addr;
+    dp_socket_init();
+    s = (int)socket(AF_INET, SOCK_DGRAM, 0);
     if (s < 0) return -1;
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char*)&one, sizeof(one));
     memset(&addr,0,sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -318,10 +336,9 @@ static int dp_make_socket(uint16_t port)
         addr.sin_port = htons(0);
         if (bind(s,(struct sockaddr*)&addr,sizeof(addr)) < 0) { close(s); return -1; }
     }
-    fcntl(s, F_SETFL, fcntl(s,F_GETFL,0) | O_NONBLOCK);
+    dp_set_nonblock(s);
     return s;
 }
-#endif
 
 static HRESULT __stdcall dp_Open(IDirectPlay4* This, LPDPSESSIONDESC2 lpSessionDesc, DWORD dwFlags)
 {
@@ -347,7 +364,7 @@ static HRESULT __stdcall dp_Open(IDirectPlay4* This, LPDPSESSIONDESC2 lpSessionD
     }
     dp->open = 1;
     dp->isHost = (dwFlags & DPOPEN_CREATE) != 0;
-#ifdef SWR_PORT_LINUX
+#if 1 /* port networking */
     {
         const char* portEnv = getenv("SWR_DP_PORT");
         const char* hostEnv = getenv("SWR_DP_HOST");
@@ -361,18 +378,15 @@ static HRESULT __stdcall dp_Open(IDirectPlay4* This, LPDPSESSIONDESC2 lpSessionD
             dp->peer.sin_family = AF_INET;
             dp->peer.sin_port = htons(dp->port);
             if (inet_aton(target, &dp->peer.sin_addr) == 0) {
-                fprintf(stderr, "[dplay] invalid host IP '%s', falling back to 127.0.0.1\n", target);
                 inet_aton("127.0.0.1", &dp->peer.sin_addr);
             }
             dp->hasPeer = 1;
-            fprintf(stderr, "[dplay] join target=%s:%u (set SWR_DP_HOST to override)\n", target, (unsigned)dp->port);
             /* send hello */
             if (dp->sock >= 0) {
                 uint32_t hello[4] = {0x53575231u, 0, 0, 0}; /* SWR1 hello */
                 sendto(dp->sock, hello, sizeof(hello), 0, (struct sockaddr*)&dp->peer, sizeof(dp->peer));
             }
         }
-        fprintf(stderr, "[dplay] Open %s port=%u host=%s sock=%d\n", dp->isHost?"HOST":"JOIN", (unsigned)dp->port, hostEnv?hostEnv:"(none)", dp->sock);
     }
 #endif
     return DP_OK;
@@ -394,7 +408,7 @@ static HRESULT __stdcall dp_Receive(IDirectPlay4* This, LPDPID lpidFrom, LPDPID 
 {
     PortDP* dp=(PortDP*)This;
     (void)dwFlags;
-#ifdef SWR_PORT_LINUX
+#if 1 /* port networking */
     /* drain socket */
     if (dp->sock >= 0) {
         uint8_t buf[8192];
@@ -452,7 +466,7 @@ static HRESULT __stdcall dp_Receive(IDirectPlay4* This, LPDPID lpidFrom, LPDPID 
 static HRESULT __stdcall dp_Send(IDirectPlay4* This, DPID idFrom, DPID idTo, DWORD dwFlags, LPVOID lpData, DWORD dwDataSize)
 {
     PortDP* dp=(PortDP*)This; (void)dwFlags;
-#ifdef SWR_PORT_LINUX
+#if 1 /* port networking */
     if (dp->sock >= 0 && dp->hasPeer && lpData && dwDataSize <= 8000) {
         uint8_t buf[8192];
         uint32_t magic=0x53575231u, pfrom=(uint32_t)idFrom, pto=(uint32_t)idTo, psize=(uint32_t)dwDataSize;
@@ -495,7 +509,6 @@ static HRESULT __stdcall dp_GetGroupConnectionSettings(IDirectPlay4* This, DWORD
 static HRESULT __stdcall dp_EnumConnections(IDirectPlay4* This, GUID* lpguidApplication, LPDPENUMCONNECTIONSCALLBACK lpEnumCallback, LPVOID lpContext, DWORD dwFlags)
 {
     (void)This; (void)lpguidApplication; (void)dwFlags;
-    fprintf(stderr, "[dplay] EnumConnections called cb=%p\n", (void*)lpEnumCallback);
     if (lpEnumCallback) {
         DPNAME name; GUID guid; memset(&name,0,sizeof(name)); memset(&guid,0,sizeof(guid));
         name.dwSize = sizeof(name);
@@ -505,7 +518,6 @@ static HRESULT __stdcall dp_EnumConnections(IDirectPlay4* This, GUID* lpguidAppl
         {
             char conn[] = "TCPIP";
             BOOL r = lpEnumCallback(&guid, conn, sizeof(conn), &name, 0, lpContext);
-            fprintf(stderr, "[dplay] EnumConnections callback returned %d\n", (int)r);
         }
     }
     return DP_OK;
@@ -550,7 +562,7 @@ IDirectPlay4* port_dplay_create(void)
 {
     memset(&g_dp, 0, sizeof(g_dp));
     g_dp.iface.lpVtbl = &g_dpVtbl;
-#ifdef SWR_PORT_LINUX
+#if 1 /* port networking */
     g_dp.sock = -1;
 #endif
     g_dp.nextPlayerId = 0x100;
