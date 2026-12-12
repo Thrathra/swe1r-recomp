@@ -1,71 +1,52 @@
 # swe1r-recomp
 
-Star Wars Episode I: Racer (PC, 1999) rebuilt from its reverse-engineered source as a native
-Windows executable, `swe1r_standalone.exe`. No retail code runs: every function is compiled from
-`src/`, the reimplementation maintained in [SW_RACER_RE](https://github.com/tim-tim707/SW_RACER_RE).
+Star Wars Episode I: Racer (PC, 1999) reimplementation/port work based on the reverse-engineered
+source in [SW_RACER_RE](https://github.com/tim-tim707/SW_RACER_RE).
 
-This repo/branch also contains an in-progress SDL3 port target (`swe1r_port`) for Linux/Windows/macOS build plumbing (SDL3 window/input/audio + SDL3 GPU rendering). See `BUILD_PORT.md`.
+This `crossplatform` branch contains an in-progress native port target (`swe1r_port`) using SDL3
+(window/input/audio) and the SDL3 GPU API (rendering). The goal is to run the decompiled game
+logic with port-side platform/rendering/audio/movie backends instead of the original
+Windows/DirectX runtime.
 
-The game's initial data (the retail EXE's `.rdata` / `.data`) is C source too, in `src/data/`.
-Assets are **not** included: run it from an installed copy of the game, which provides `data/`
-and the DLLs it loads (Smush, IFORCE2, A3D). `SWEP1RCR.EXE` itself is not needed for the Windows standalone; the SDL3 port currently loads `SWEP1RCR.EXE` for raw data image/bootstrap.
+See `BUILD_PORT.md` for build/run instructions.
+
+## Status (SDL3 port)
+
+- Linux i686 build is the primary validated target (32-bit retail data/code model).
+- Windows/macOS CMake/build plumbing is present, but runtime support is not at parity (macOS has no
+  32-bit support for the retail model; Windows is best-effort via a 32-bit toolchain).
+- Implemented/bring-up areas: DDraw/D3D compatibility path backed by SDL3 GPU, SDL3 input/window
+  pump, A3D/audio backend, SMUSH playback integration (`third_party/smushplay`, patched), and a
+  minimal TCP/IP DirectPlay/stdComm LAN shim.
+- Still in-progress: rendering/presentation edge cases, gameplay bring-up, multiplayer sync/lobby
+  robustness, and general compatibility.
 
 ## How it works
 
-- `src/` holds the game code, one body per retail function, each tagged with its retail address.
-- `src/data/*.c` holds every retail global's initial value, converted from the EXE by
-  `standalone/tools/gen_data_c.py` (types from the compiler's DWARF, values from the EXE).
-  A global with storage of its own is `SWR_DATA(name)`; a global followed by unnamed bytes, or
-  several overlapping names, is one packed struct `SWR_BLOCK(swr_own_<name>)` whose unnamed bytes
-  are `DAT_<address>` members. Pointers are written as the globals, functions and strings they
-  point at. `src/data/imports_data.c` lists retail's imports; the loader resolves them at startup.
-- Every named global is a real variable (`standalone/tools/gen_owned_globals.py`); nothing sits at
-  a retail address, and the EXE is built with ASLR.
-- `SWR_STANDALONE_VERIFY_DATA=1` makes the loader also read `SWEP1RCR.EXE` from the working
-  directory and check every global in `src/data` against it (copied, pointers relocated, code
-  pointers moved to our bodies); `standalone.log` then reports `N checked, 0 differ`, or each
-  `data mismatch`.
-- `standalone/standalone_crt.c` serves the C runtime the game imported; `standalone_compat.c`
-  and `standalone_ddraw.c` cover the DirectInput data formats and DirectDraw loading.
+- `src/` contains the decompiled/reimplemented game code (retail-address-tagged functions).
+- `src/data/*.c` contains retail global initial data converted from the EXE.
+- `src/Port/` contains the SDL3/compatibility port layer (windowing, Win32 shims, DDraw/D3D
+  translation, audio, networking, SMUSH bridge).
+- `third_party/smushplay/` is a submodule used for SMUSH movie playback (local patch tracked in
+  `third_party/patches/smushplay-port.patch`).
+- The SDL3 port currently loads `SWEP1RCR.EXE` (raw data image/bootstrap) from the game directory
+  (`SWR_EXE` / current directory).
 
-The game still renders through DirectDraw/Direct3D, reads input through DirectInput, plays audio
-through A3D, and plays movies through `Smush.dll`, exactly as retail does. A DirectDraw wrapper such as
-DDrawCompat or dgVoodoo in the game folder is recommended on modern Windows.
+## Build / Run
 
-## Build
-
-### Windows standalone (original)
-
-Requirements: an i686 MinGW toolchain (WinLibs GCC 13.2 i686, or clang via
-`cmake/toolchains/clang-mingw-i686.cmake`), CMake >= 3.16, Python 3 with `jinja2`.
-
-```
-cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-```
-
-### SDL3 port (Linux/Windows/macOS)
-
-See `BUILD_PORT.md` for details. Quick Linux (i686 multilib) example:
+Use `BUILD_PORT.md` for the full, current instructions. Quick Linux (i686 multilib) example:
 
 ```sh
 PKG_CONFIG_PATH=/usr/lib32/pkgconfig \
 cmake -S . -B /tmp/swe1r-build -DSWR_PORT=ON -DPYTHON_EXECUTABLE=/usr/bin/python3
 cmake --build /tmp/swe1r-build -j4
+
+cd '/path/to/STAR WARS Racer'
+SWR_EXE='./SWEP1RCR.EXE' /tmp/swe1r-build/swe1r_port
 ```
 
-The generated sources (`src/generated/`) are produced by `scripts/GenerateHooks.py` and
-`scripts/GenerateGlobalHeaderFromSymbols.py`; run both once before the first configure.
+## Notes
 
-To regenerate `src/data` (after a build, which provides `build/owned/global_sizes.txt`):
-
-```
-python standalone/tools/gen_data_c.py <path to SWEP1RCR.EXE> build src/data
-```
-
-## Run
-
-Start `build/swe1r_standalone.exe` with the game directory (the folder that holds `data/`) as
-the working directory. It writes `standalone.log` there.
-
-Selecting a profile writes save files under `data/player` and `data/config`, as the retail game does.
+- Game assets are **not** included. Use files from an installed copy of the game.
+- The original Windows standalone target (`swe1r_standalone.exe`) still exists in the CMake/build
+  setup, but this branch's active work is the SDL3 cross-platform port.
