@@ -44,12 +44,10 @@ void Port_PumpSDLEvents(void)
     while (SDL_PollEvent(&ev)) {
         switch (ev.type) {
         case SDL_EVENT_QUIT:
-            fprintf(stderr, "[port] SDL_EVENT_QUIT (ignored during bringup)\n");
-            /* ignore spurious quit during port bringup */
+            push_msg(WM_QUIT, 0, 0);
             return;
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-            fprintf(stderr, "[port] SDL_EVENT_WINDOW_CLOSE_REQUESTED (ignored)\n");
-            /* ignore spurious close during port bringup */
+            push_msg(WM_CLOSE, 0, 0);
             return;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             push_msg(WM_ACTIVATEAPP, 1, 0);

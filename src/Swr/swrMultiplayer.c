@@ -405,12 +405,22 @@ int swrMultiplayer_Initialize(void)
         numConnections = stdComm_GetNumConnections();
         for (connectionIndex = 0; connectionIndex < numConnections; connectionIndex++) {
             stdComm_GetConnection(connectionIndex, &connection);
+#ifdef SWR_PORT_LINUX
+            {
+                /* Port: accept any available connection (TCP/IP LAN shim). */
+                stdComm_IPX_connectionIndex = (int)connectionIndex;
+                sithMulti_InitializeConnection((int)connectionIndex);
+                swrMulti_Initialized = 1;
+                return 1;
+            }
+#else
             if (memcmp(&connection.guid, &IPX_GUID, sizeof(GUID)) == 0) {
                 stdComm_IPX_connectionIndex = connectionIndex;
                 sithMulti_InitializeConnection(connectionIndex);
                 swrMulti_Initialized = 1;
                 return 1;
             }
+#endif
         }
     }
     return 0;
@@ -1688,6 +1698,7 @@ int swrMultiplayer_BuildRacerListUI(void)
 // 0x0041e9d0
 int swrMultiplayer_IsAvailable(void)
 {
+#ifndef SWR_PORT_LINUX
     unsigned int failed;
 
     // probe: open a throwaway session and tear it down again
@@ -1699,6 +1710,22 @@ int swrMultiplayer_IsAvailable(void)
     swrMultiplayer_Shutdown();
     stdComm_Shutdown();
     return failed == 0;
+#else
+    /* Port: DirectPlay is provided by the Linux shim; skip Windows/IPX probe. */
+    if (stdComm_Startup() == 0) {
+        fprintf(stderr, "[dplay] IsAvailable: stdComm_Startup failed\n");
+        return 0;
+    }
+    if (swrMultiplayer_Initialize() == 0) {
+        fprintf(stderr, "[dplay] IsAvailable: swrMultiplayer_Initialize failed (numConnections=%d)\n", stdComm_GetNumConnections());
+        stdComm_Shutdown();
+        return 0;
+    }
+    fprintf(stderr, "[dplay] IsAvailable: ok\n");
+    swrMultiplayer_Shutdown();
+    stdComm_Shutdown();
+    return 1;
+#endif
 }
 
 // 0x0041e920

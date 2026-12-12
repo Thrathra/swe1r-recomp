@@ -131,8 +131,16 @@ BOOL DirectPlay_Startup(void)
     LPVOID null_;
     DWORD zero_;
 
+#ifdef SWR_PORT_LINUX
+    {
+        extern IDirectPlay4* port_dplay_create(void);
+        stdComm_pDirectPlay = port_dplay_create();
+        fprintf(stderr, "[dplay] DirectPlay_Startup: port dplay=%p\n", (void*)stdComm_pDirectPlay);
+    }
+#else
     CoInitialize(NULL);
     CoCreateInstance((IID*)&DirectPlay_GUID, NULL, 1, &IID_IDirectPlay4_GUID, (void**)&stdComm_pDirectPlay);
+#endif
     stdComm_numConnections = 0;
     pSVar4 = stdComm_Connections;
     for (iVar3 = 0x460; iVar3 != 0; iVar3 = iVar3 + -1)
@@ -144,6 +152,8 @@ BOOL DirectPlay_Startup(void)
     stdComm_bIsServer = 0;
     zero_ = 0;
     null_ = NULL;
+    if (stdComm_pDirectPlay == NULL)
+        return 1;
     pIVar1 = stdComm_pDirectPlay->lpVtbl;
     guid = Window_GetGUID();
     HVar2 = (*pIVar1->EnumConnections)(stdComm_pDirectPlay, guid, DirectPlay_EnumConnectionsCallback, null_, zero_);

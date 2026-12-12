@@ -1,4 +1,4 @@
-# Linux port build (SDL3 + Vulkan)
+# Linux port build (SDL3 + SDL GPU)
 
 This documents the Linux port target (`swe1r_port`) in `swe1r-recomp`.
 
@@ -8,8 +8,8 @@ This documents the Linux port target (`swe1r_port`) in `swe1r-recomp`.
 - CMake (project was tested with `~/.local/opt/cmake/bin/cmake`)
 - Python 3
 - SDL3 (32-bit, pkg-config: `sdl3`)
-- Vulkan loader (32-bit, `libvulkan`/`vulkan`)
 - zlib (32-bit)
+- SDL3 GPU backend available at runtime (typically Vulkan/Metal/D3D depending on platform; on Linux usually Vulkan)
 - pthread, dl, m (system)
 - Game data from the GOG install (`SWEP1RCR.EXE` + `data/`)
 
@@ -53,10 +53,7 @@ SWR_GAME_DIR='/home/thraen/Jeux/gog/star-wars-episode-i-racer/STAR WARS Racer' \
 Port-relevant options:
 
 - `SWR_PORT_LINUX=ON|OFF` (default `OFF`)
-  - Build the Linux/SDL3/Vulkan port target (`swe1r_port`).
-- `SWR_USE_SYSTEM_VULKAN_HEADERS=ON|OFF` (default `OFF`)
-  - `OFF`: use vendored headers from `third_party/vulkan/include` (Vulkan-Headers 1.4.363).
-  - `ON`: use system Vulkan headers (`find_package(Vulkan)` / system include paths).
+  - Build the Linux/SDL3 port target (`swe1r_port`) using the SDL3 GPU API for rendering.
 - `SWR_STANDALONE_OWNED_GUARDED=ON|OFF` (default `OFF`)
   - Adds guard/canary layout checks for owned globals (standalone/port data ownership debugging).
 
@@ -80,5 +77,6 @@ Multiplayer (minimal TCP/IP LAN / direct-IP shim):
 ## Notes / current status
 
 - Port target is Linux i686, single-player-focused bring-up with a minimal multiplayer shim.
+- Rendering uses SDL3 GPU API (no direct Vulkan code/linking in the port target).
 - Smush videos are played through the patched `third_party/smushplay` submodule (patch in `third_party/patches/smushplay-port.patch`).
 - Multiplayer is a minimal LAN/direct-IP DirectPlay shim (not full DirectPlay compatibility/sync/reliability).

@@ -137,20 +137,33 @@ char* c_strtok(char* str, const char* delim) { return strtok(str, delim); }
 char* c__strdup(const char* s) { return strdup(s); }
 unsigned long c_strtoul(const char* nptr, char** endptr, int base) { return strtoul(nptr, endptr, base); }
 
-wchar_t* c_wcscpy(wchar_t* dest, const wchar_t* src) { return wcscpy(dest, src); }
-wchar_t* c_wcsncpy(wchar_t* dest, const wchar_t* src, size_t n) { return wcsncpy(dest, src, n); }
-size_t c_wcslen(const wchar_t* s) { return wcslen(s); }
+size_t c_wcslen(const wchar_t* s) { size_t n=0; if(!s) return 0; while(s[n]) n++; return n; }
+wchar_t* c_wcscpy(wchar_t* dest, const wchar_t* src) { wchar_t* d=dest; if(!dest||!src) return dest; while((*d++ = *src++)); return dest; }
+wchar_t* c_wcsncpy(wchar_t* dest, const wchar_t* src, size_t n) {
+    size_t i=0; if(!dest) return dest;
+    if (src) for (; i<n && src[i]; i++) dest[i]=src[i];
+    for (; i<n; i++) dest[i]=0;
+    return dest;
+}
 int c__wcsicmp(const wchar_t* s1, const wchar_t* s2)
 {
-    while (*s1 && *s2) {
-        wint_t a = towlower(*s1++); wint_t b = towlower(*s2++);
+    while (s1 && s2 && *s1 && *s2) {
+        wchar_t a=*s1++; wchar_t b=*s2++;
+        if (a>='A' && a<='Z') a = (wchar_t)(a - 'A' + 'a');
+        if (b>='A' && b<='Z') b = (wchar_t)(b - 'A' + 'a');
         if (a != b) return (int)a - (int)b;
     }
-    return (int)towlower(*s1) - (int)towlower(*s2);
+    if (!s1 || !s2) return 0;
+    {
+        wchar_t a=*s1, b=*s2;
+        if (a>='A' && a<='Z') a = (wchar_t)(a - 'A' + 'a');
+        if (b>='A' && b<='Z') b = (wchar_t)(b - 'A' + 'a');
+        return (int)a - (int)b;
+    }
 }
 wchar_t* c__wcsdup(const wchar_t* s)
 {
-    size_t n = (wcslen(s) + 1) * sizeof(wchar_t);
+    size_t n = (c_wcslen(s) + 1) * sizeof(wchar_t);
     wchar_t* r = (wchar_t*)malloc(n);
     if (r) memcpy(r, s, n);
     return r;

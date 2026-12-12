@@ -27,8 +27,7 @@ if (NOT PYTHON_EXECUTABLE)
 endif()
 
 option(SWR_STANDALONE_OWNED_GUARDED "Diagnostic: every owned global ends at a guard page (finds reads/writes past it)" OFF)
-option(SWR_PORT_LINUX "Build the Linux/SDL3/Vulkan port" OFF)
-option(SWR_USE_SYSTEM_VULKAN_HEADERS "Use system Vulkan headers instead of vendored third_party/vulkan/include" OFF)
+option(SWR_PORT_LINUX "Build the Linux/SDL3 port (SDL3 GPU)" OFF)
 
 # globals.h/globals.c from data_symbols.syms
 add_custom_command(
@@ -107,14 +106,6 @@ target_link_libraries(swr_global_sizes PRIVATE swe1r_globals)
 target_include_directories(swr_global_sizes PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/generated)
 if(SWR_PORT_LINUX)
     target_include_directories(swr_global_sizes PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/Port/compat)
-    if(SWR_USE_SYSTEM_VULKAN_HEADERS)
-        find_package(Vulkan QUIET)
-        if(Vulkan_FOUND AND Vulkan_INCLUDE_DIRS)
-            target_include_directories(swr_global_sizes PRIVATE ${Vulkan_INCLUDE_DIRS})
-        endif()
-    else()
-        target_include_directories(swr_global_sizes PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vulkan/include)
-    endif()
     target_compile_options(swr_global_sizes PRIVATE -m32 -fshort-wchar -march=pentiumpro -mfpmath=387)
     target_link_options(swr_global_sizes PRIVATE -m32)
 endif()
@@ -133,7 +124,7 @@ add_custom_target(generate_owned_globals DEPENDS ${OWNED_DIR}/globals_owned.h ${
 set_source_files_properties(${OWNED_DIR}/globals_owned.c PROPERTIES COMPILE_OPTIONS "-fno-toplevel-reorder;-fno-common")
 
 if(SWR_PORT_LINUX)
-    # POSIX/Linux port: SDL3 window/input + fake DDraw/D3D backed by Vulkan.
+    # POSIX/Linux port: SDL3 window/input + fake DDraw/D3D backed by SDL3 GPU.
     set(PORT_SOURCES ${SOURCES})
     list(REMOVE_ITEM PORT_SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/src/main.c
@@ -178,19 +169,10 @@ if(SWR_PORT_LINUX)
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/smushplay
         ${CMAKE_CURRENT_SOURCE_DIR}/standalone
         ${OWNED_DIR})
-    if(SWR_USE_SYSTEM_VULKAN_HEADERS)
-        find_package(Vulkan QUIET)
-        if(Vulkan_FOUND AND Vulkan_INCLUDE_DIRS)
-            target_include_directories(swe1r_port PRIVATE ${Vulkan_INCLUDE_DIRS})
-            message(STATUS "SWR: using system Vulkan headers: ${Vulkan_INCLUDE_DIRS}")
-        else()
-            message(STATUS "SWR: SWR_USE_SYSTEM_VULKAN_HEADERS=ON but Vulkan package not found; relying on system include paths")
-        endif()
-    else()
-        target_include_directories(swe1r_port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/vulkan/include)
-    endif()
+
     target_compile_definitions(swe1r_port PRIVATE
         GLFW_INCLUDE_NONE=1 SWR_STANDALONE=1 SWR_DATA_RELOC=1 SWR_GLOBALS_OWNED=1
+        SWR_PORT_LINUX=1
         _GNU_SOURCE)
     target_compile_options(swe1r_port PRIVATE
         -m32 -g -fshort-wchar -march=pentiumpro -mfpmath=387
@@ -199,16 +181,7 @@ if(SWR_PORT_LINUX)
 
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
-    if(SWR_USE_SYSTEM_VULKAN_HEADERS)
-        find_package(Vulkan QUIET)
-        if(Vulkan_FOUND)
-            target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 Vulkan::Vulkan m dl pthread z)
-        else()
-            target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 vulkan m dl pthread z)
-        endif()
-    else()
-        target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 vulkan m dl pthread z)
-    endif()
+    target_link_libraries(swe1r_port PRIVATE swe1r_globals PkgConfig::SDL3 m dl pthread z)
 else()
     file(GLOB STANDALONE_OWN standalone/*.c)
     add_executable(swe1r_standalone WIN32

@@ -17,7 +17,7 @@ int stdComm_Startup(void)
 {
     int res;
 
-    if (stdComm_bInitted == 0)
+    if (stdComm_bInitted == 0 || stdComm_pDirectPlay == NULL)
     {
         res = DirectPlay_Startup();
         if (res != 0)

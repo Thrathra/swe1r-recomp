@@ -43,7 +43,7 @@ struct FakeSurface {
     /* texture handle */
     IDirect3DTexture2 texIface;
     IDirect3DTexture2Vtbl* texVtbl;
-    /* vulkan texture cache */
+    /* GPU texture cache */
     uint32_t vkTexId;
     uint32_t vkTexGen;
     /* software zbuffer */
@@ -133,7 +133,7 @@ static FakeSurface* make_surface(FakeDD* dd, int w, int h, int bpp, uint32_t cap
 static int g_drawCountThisFrame = 0;
 static int g_flipCount = 0;
 static int port_no_colorkey(void){ static int v=-1; if(v<0){ const char* e=getenv("SWR_NO_COLORKEY"); v=(e&&e[0]=='1')?1:0;} return v; }
-static int g_vkFrameActive = 0;
+static int g_gpuFrameActive = 0;
 static int g_useVkDraw = 1;
 static int g_useVkDrawInit = 0;
 static int g_forceCpuPresent = 0;
@@ -156,14 +156,14 @@ static void ensure_presenter(int w, int h)
     }
 }
 
-extern int port_vk_init(SDL_Window* window);
-extern void port_vk_present_565(const void* pixels, int w, int h, int pitch);
-extern uint32_t port_vk_create_texture_rgba(const void* pixels, int w, int h, int pitchBytes);
-extern void port_vk_destroy_texture(uint32_t id);
-extern int port_vk_begin_frame(int w, int h, uint32_t clearRGBA);
-extern int port_vk_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
-extern int port_vk_end_frame_present(void);
-extern void port_vk_cancel_frame(void);
+extern int port_gpu_init(SDL_Window* window);
+extern void port_gpu_present_565(const void* pixels, int w, int h, int pitch);
+extern uint32_t port_gpu_create_texture_rgba(const void* pixels, int w, int h, int pitchBytes);
+extern void port_gpu_destroy_texture(uint32_t id);
+extern int port_gpu_begin_frame(int w, int h, uint32_t clearRGBA);
+extern int port_gpu_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
+extern int port_gpu_end_frame_present(void);
+extern void port_gpu_cancel_frame(void);
 
 static uint32_t surface_to_vk_tex(FakeSurface* tex)
 {
@@ -171,7 +171,7 @@ static uint32_t surface_to_vk_tex(FakeSurface* tex)
     uint32_t stamp = (uint32_t)(tex->width*131u + tex->height*17u) ^ (uint32_t)(tex->pitch*7u) ^ (uint32_t)tex->fmt.dwRGBAlphaBitMask ^ (uint32_t)tex->fmt.dwFlags;
     if (tex->vkTexId && tex->vkTexGen == stamp) return tex->vkTexId;
 
-    if (tex->vkTexId) { extern void port_vk_destroy_texture(uint32_t id); port_vk_destroy_texture(tex->vkTexId); tex->vkTexId = 0; }
+    if (tex->vkTexId) { extern void port_gpu_destroy_texture(uint32_t id); port_gpu_destroy_texture(tex->vkTexId); tex->vkTexId = 0; }
     int w = tex->width, h = tex->height;
     uint8_t* rgba = (uint8_t*)malloc((size_t)w*h*4);
     if (!rgba) return 0;
@@ -243,17 +243,17 @@ static uint32_t surface_to_vk_tex(FakeSurface* tex)
             free(tmp);
         }
     }
-    tex->vkTexId = port_vk_create_texture_rgba(rgba, w, h, w*4);
+    tex->vkTexId = port_gpu_create_texture_rgba(rgba, w, h, w*4);
     free(rgba);
     tex->vkTexGen = stamp;
     return tex->vkTexId;
 }
 
 static uint32_t surface_to_vk_tex(FakeSurface* tex);
-extern int port_vk_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
+extern int port_gpu_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
 static void vk_blit_surface_to_rt(FakeSurface* src, int sx0,int sy0,int sx1,int sy1, int dx0,int dy0,int dx1,int dy1)
 {
-    if (!g_vkFrameActive || !src || !src->pixels) return;
+    if (!g_gpuFrameActive || !src || !src->pixels) return;
     uint32_t texId = surface_to_vk_tex(src);
     if (!texId) return;
     float sw = (float)src->width;
@@ -270,7 +270,7 @@ static void vk_blit_surface_to_rt(FakeSurface* src, int sx0,int sy0,int sx1,int 
     v[2].x=(float)dx1; v[2].y=(float)dy1; v[2].z=0; v[2].rhw=1.0f; v[2].color=c; v[2].tu=u1; v[2].tv=v1;
     v[3].x=(float)dx0; v[3].y=(float)dy1; v[3].z=0; v[3].rhw=1.0f; v[3].color=c; v[3].tu=u0; v[3].tv=v1;
     uint16_t idx[6] = {0,1,2, 0,2,3};
-    port_vk_draw_indexed_tl(v, 4, idx, 6, texId, 1);
+    port_gpu_draw_indexed_tl(v, 4, idx, 6, texId, 1);
 }
 
 static void present_surface(FakeSurface* s)
@@ -280,27 +280,27 @@ static void present_surface(FakeSurface* s)
     frameCount++;
     g_flipCount = frameCount;
     const char* dummy = getenv("SDL_VIDEODRIVER");
-    if (dummy && strcmp(dummy, "dummy") == 0) { g_vkFrameActive = 0; g_drawCountThisFrame = 0; return; }
+    if (dummy && strcmp(dummy, "dummy") == 0) { g_gpuFrameActive = 0; g_drawCountThisFrame = 0; return; }
 
     static int vkTried = 0;
     static int vkOk = 0;
     if (!vkTried) {
         vkTried = 1;
         SDL_Window* w = Port_GetSDLWindow();
-        if (w && port_vk_init(w)) {
+        if (w && port_gpu_init(w)) {
             vkOk = 1;
         } else {
         }
     }
 
-    if (vkOk && g_useVkDraw && g_vkFrameActive) {
+    if (vkOk && g_useVkDraw && g_gpuFrameActive) {
         if (g_forceCpuPresent) {
-            port_vk_cancel_frame();
-            g_vkFrameActive = 0;
+            port_gpu_cancel_frame();
+            g_gpuFrameActive = 0;
             /* fall through to CPU present (CPU backbuffer is in sync) */
         } else {
-            port_vk_end_frame_present();
-            g_vkFrameActive = 0;
+            port_gpu_end_frame_present();
+            g_gpuFrameActive = 0;
             g_drawCountThisFrame = 0;
             g_forceCpuPresent = 0;
             return;
@@ -308,7 +308,7 @@ static void present_surface(FakeSurface* s)
     }
 
     if (vkOk && s->pixels) {
-        port_vk_present_565(s->pixels, s->width, s->height, s->pitch);
+        port_gpu_present_565(s->pixels, s->width, s->height, s->pitch);
         g_drawCountThisFrame = 0;
         g_forceCpuPresent = 0;
         return;
@@ -474,12 +474,12 @@ static HRESULT __stdcall surf_Blt(IDirectDrawSurface4* This, LPRECT lpDestRect, 
         }
         if (dst->zbuf) { for (int i=0;i<dst->width*dst->height;i++) dst->zbuf[i]=1.0f; }
         if (g_useVkDraw && dst->bpp == 16 && dst->width >= 320 && dst->height >= 200) {
-            if (!g_vkFrameActive) {
+            if (!g_gpuFrameActive) {
                 uint8_t rr=(uint8_t)(((c16>>11)&0x1F)*255/31);
                 uint8_t gg=(uint8_t)(((c16>>5)&0x3F)*255/63);
                 uint8_t bb=(uint8_t)((c16&0x1F)*255/31);
                 uint32_t clearRGBA=(uint32_t)rr|((uint32_t)gg<<8)|((uint32_t)bb<<16)|(0xFFu<<24);
-                g_vkFrameActive = port_vk_begin_frame(dst->width,dst->height,clearRGBA)?1:0;
+                g_gpuFrameActive = port_gpu_begin_frame(dst->width,dst->height,clearRGBA)?1:0;
             }
         }
         return 0;
@@ -515,10 +515,10 @@ static HRESULT __stdcall surf_Blt(IDirectDrawSurface4* This, LPRECT lpDestRect, 
             }
             /* if blitting to texture, invalidate vk cache */
             dst->vkTexGen = 0;
-            /* if blitting to backbuffer, composite into Vulkan RT when possible */
+            /* if blitting to backbuffer, composite into GPU RT when possible */
             if (dst->width >= 320 && dst->height >= 200) {
                 static int bn=0;
-                if (g_vkFrameActive && g_useVkDraw) {
+                if (g_gpuFrameActive && g_useVkDraw) {
                     vk_blit_surface_to_rt(src, sx0,sy0,sx0+w,sy0+h, dx0,dy0,dx0+w,dy0+h);
                 } else {
                     g_forceCpuPresent = 1;
@@ -548,18 +548,18 @@ static HRESULT __stdcall surf_DeleteAttachedSurface(IDirectDrawSurface4* This, D
 
 
 
-extern int port_vk_init(SDL_Window* window);
-extern void port_vk_present_565(const void* pixels, int w, int h, int pitch);
-extern uint32_t port_vk_create_texture_rgba(const void* pixels, int w, int h, int pitchBytes);
-extern void port_vk_destroy_texture(uint32_t id);
-extern int port_vk_begin_frame(int w, int h, uint32_t clearRGBA);
-extern int port_vk_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
-extern int port_vk_end_frame_present(void);
-extern void port_vk_cancel_frame(void);
+extern int port_gpu_init(SDL_Window* window);
+extern void port_gpu_present_565(const void* pixels, int w, int h, int pitch);
+extern uint32_t port_gpu_create_texture_rgba(const void* pixels, int w, int h, int pitchBytes);
+extern void port_gpu_destroy_texture(uint32_t id);
+extern int port_gpu_begin_frame(int w, int h, uint32_t clearRGBA);
+extern int port_gpu_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
+extern int port_gpu_end_frame_present(void);
+extern void port_gpu_cancel_frame(void);
 
 
 static uint32_t surface_to_vk_tex(FakeSurface* tex);
-extern int port_vk_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
+extern int port_gpu_draw_indexed_tl(const void* verts, int vcount, const uint16_t* indices, int icount, uint32_t texId, int alphaBlend);
 
 
 
@@ -653,19 +653,19 @@ static HRESULT __stdcall dev_SetRenderState(IDirect3DDevice3* This, D3DRENDERSTA
     FakeDevice* d = (FakeDevice*)This;
     if ((unsigned)dwRenderStateType < 256) d->renderState[dwRenderStateType] = dwRenderState;
     if (dwRenderStateType == 27 /* D3DRENDERSTATE_ALPHABLENDENABLE */) {
-        extern void port_vk_set_blend(int enable);
-        port_vk_set_blend(dwRenderState != 0);
+        extern void port_gpu_set_blend(int enable);
+        port_gpu_set_blend(dwRenderState != 0);
     }
     {
-        extern void port_vk_set_depth(int test, int write);
+        extern void port_gpu_set_depth(int test, int write);
         static int zEnable = 1;
         static int zWrite = 1;
         if (dwRenderStateType == 7 /* D3DRENDERSTATE_ZENABLE */) {
             zEnable = (dwRenderState != 0);
-            port_vk_set_depth(zEnable, zWrite && zEnable);
+            port_gpu_set_depth(zEnable, zWrite && zEnable);
         } else if (dwRenderStateType == 14 /* D3DRENDERSTATE_ZWRITEENABLE */) {
             zWrite = (dwRenderState != 0);
-            port_vk_set_depth(zEnable, zWrite && zEnable);
+            port_gpu_set_depth(zEnable, zWrite && zEnable);
         }
     }
     static int n=0;
@@ -915,15 +915,15 @@ static HRESULT __stdcall dev_DrawIndexedPrimitive(IDirect3DDevice3* This, D3DPRI
     g_drawCountThisFrame++;
 
     /* GPU path */
-    if (g_useVkDraw && !g_vkFrameActive && d->target) {
-        g_vkFrameActive = port_vk_begin_frame(d->target->width, d->target->height, 0xFF000000u) ? 1 : 0;
+    if (g_useVkDraw && !g_gpuFrameActive && d->target) {
+        g_gpuFrameActive = port_gpu_begin_frame(d->target->width, d->target->height, 0xFF000000u) ? 1 : 0;
     }
-    if (g_useVkDraw && g_vkFrameActive) {
+    if (g_useVkDraw && g_gpuFrameActive) {
         uint32_t texId = 0;
         if (d->texture) texId = surface_to_vk_tex(d->texture);
         int alphaBlend = d->renderState[27] ? 1 : 0; /* ALPHABLENDENABLE */
         if (d3dptPrimitiveType == 4 /* TRIANGLELIST */) {
-            port_vk_draw_indexed_tl(verts, (int)dwVertexCount, lpwIndices, (int)dwIndexCount, texId, alphaBlend);
+            port_gpu_draw_indexed_tl(verts, (int)dwVertexCount, lpwIndices, (int)dwIndexCount, texId, alphaBlend);
         } else if (d3dptPrimitiveType == 3 /* TRIANGLESTRIP */) {
             uint16_t tmp[8192]; int n=0;
             for (DWORD i = 0; i + 2 < dwIndexCount && n+3 <= 8192; i++) {
@@ -931,13 +931,13 @@ static HRESULT __stdcall dev_DrawIndexedPrimitive(IDirect3DDevice3* This, D3DPRI
                 if (i&1) { tmp[n++]=i1; tmp[n++]=i0; tmp[n++]=i2; }
                 else { tmp[n++]=i0; tmp[n++]=i1; tmp[n++]=i2; }
             }
-            if (n>0) port_vk_draw_indexed_tl(verts, (int)dwVertexCount, tmp, n, texId, alphaBlend);
+            if (n>0) port_gpu_draw_indexed_tl(verts, (int)dwVertexCount, tmp, n, texId, alphaBlend);
         } else if (d3dptPrimitiveType == 2 /* TRIANGLEFAN */) {
             uint16_t tmp[8192]; int n=0; uint16_t i0=lpwIndices[0];
             for (DWORD i = 1; i + 1 < dwIndexCount && n+3 <= 8192; i++) {
                 tmp[n++]=i0; tmp[n++]=lpwIndices[i]; tmp[n++]=lpwIndices[i+1];
             }
-            if (n>0) port_vk_draw_indexed_tl(verts, (int)dwVertexCount, tmp, n, texId, alphaBlend);
+            if (n>0) port_gpu_draw_indexed_tl(verts, (int)dwVertexCount, tmp, n, texId, alphaBlend);
         } else {
             /* fallback to cpu path below */
             goto cpu_path;
@@ -981,17 +981,17 @@ static HRESULT __stdcall dev_DrawPrimitive(IDirect3DDevice3* This, D3DPRIMITIVET
     if (!verts || dwVertexCount < 3) return 0;
     g_drawCountThisFrame++;
 
-    if (g_useVkDraw && !g_vkFrameActive && d->target) {
-        g_vkFrameActive = port_vk_begin_frame(d->target->width, d->target->height, 0xFF000000u) ? 1 : 0;
+    if (g_useVkDraw && !g_gpuFrameActive && d->target) {
+        g_gpuFrameActive = port_gpu_begin_frame(d->target->width, d->target->height, 0xFF000000u) ? 1 : 0;
     }
-    if (g_useVkDraw && g_vkFrameActive) {
+    if (g_useVkDraw && g_gpuFrameActive) {
         uint32_t texId = 0;
         if (d->texture) texId = surface_to_vk_tex(d->texture);
         int alphaBlend = d->renderState[27] ? 1 : 0;
         unsigned count = dwVertexCount < 4096 ? dwVertexCount : 4096;
         if (dptPrimitiveType == 4 /* TRIANGLELIST */) {
             uint16_t idx[4096]; for (unsigned i=0;i<count;i++) idx[i]=(uint16_t)i;
-            port_vk_draw_indexed_tl(verts, (int)count, idx, (int)count, texId, alphaBlend);
+            port_gpu_draw_indexed_tl(verts, (int)count, idx, (int)count, texId, alphaBlend);
         } else if (dptPrimitiveType == 3 /* STRIP */) {
             uint16_t tmp[8192]; int n=0;
             for (unsigned i=0;i+2<count && n+3<=8192;i++) {
@@ -999,11 +999,11 @@ static HRESULT __stdcall dev_DrawPrimitive(IDirect3DDevice3* This, D3DPRIMITIVET
                 if (i&1) { tmp[n++]=i1; tmp[n++]=i0; tmp[n++]=i2; }
                 else { tmp[n++]=i0; tmp[n++]=i1; tmp[n++]=i2; }
             }
-            if (n>0) port_vk_draw_indexed_tl(verts, (int)count, tmp, n, texId, alphaBlend);
+            if (n>0) port_gpu_draw_indexed_tl(verts, (int)count, tmp, n, texId, alphaBlend);
         } else if (dptPrimitiveType == 2 /* FAN */) {
             uint16_t tmp[8192]; int n=0;
             for (unsigned i=1;i+1<count && n+3<=8192;i++) { tmp[n++]=0; tmp[n++]=(uint16_t)i; tmp[n++]=(uint16_t)(i+1); }
-            if (n>0) port_vk_draw_indexed_tl(verts, (int)count, tmp, n, texId, alphaBlend);
+            if (n>0) port_gpu_draw_indexed_tl(verts, (int)count, tmp, n, texId, alphaBlend);
         }
         return 0;
     }
